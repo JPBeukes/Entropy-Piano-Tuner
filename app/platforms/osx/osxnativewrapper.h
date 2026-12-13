@@ -30,7 +30,9 @@ bool osxSystemIsDark();
 void osxSetAppearance(int appearance);
 
 /// Let the title bar of a window take the given background colour, so that it
-/// blends into the contents. nsView is the native view of a top level widget.
-void osxBlendTitleBar(void *nsView, double red, double green, double blue);
+/// blends into the contents. nsView is the native view of a top level widget,
+/// appearance is as for osxSetAppearance. Returns false if the native window
+/// does not exist yet, so that the caller can try again later.
+bool osxBlendTitleBar(void *nsView, double red, double green, double blue, int appearance);
 
 #endif  // OSXNATIVEWRAPPER_H

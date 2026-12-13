@@ -33,6 +33,7 @@
 #include <QEvent>
 #include <QWidget>
 #include <QWindow>
+#include <QTimer>
 
 #ifdef Q_OS_MACOS
 #include "platforms/osx/osxnativewrapper.h"
@@ -95,28 +96,44 @@ bool resolveDark() {
 }
 
 /// Give the title bar of a window the colour of the window (macOS only).
-void blendTitleBar(QWidget *widget) {
+/// Returns false if the native window is not there yet.
+bool blendTitleBarNow(QWidget *widget) {
 #ifdef Q_OS_MACOS
     // only the cocoa platform has native views behind its windows
-    if (QGuiApplication::platformName() != "cocoa") {return;}
-    if (!widget || !widget->isWindow() || !widget->windowHandle()) {return;}
+    if (QGuiApplication::platformName() != "cocoa") {return true;}
+    if (!widget || !widget->isWindow() || !widget->windowHandle()) {return true;}
     const Qt::WindowType type = widget->windowType();
-    if (type != Qt::Window && type != Qt::Dialog) {return;}     // not for menus, tool tips and the like
+    if (type != Qt::Window && type != Qt::Dialog) {return true;}     // not for menus, tool tips and the like
     const QColor color = window();
-    osxBlendTitleBar(reinterpret_cast<void*>(widget->winId()), color.redF(), color.greenF(), color.blueF());
+    // the title text follows the colours actually in use, also in system mode
+    return osxBlendTitleBar(reinterpret_cast<void*>(widget->winId()),
+                            color.redF(), color.greenF(), color.blueF(), gDark ? 2 : 1);
 #else
     Q_UNUSED(widget);
+    return true;
 #endif
 }
 
-/// Styles the title bar of every window when it is shown.
+/// Blends the title bar now and once more when the event loop runs again.
+/// Qt sends the show event before it puts the view into its native window,
+/// so the first call alone can miss the window.
+void blendTitleBar(QWidget *widget) {
+    blendTitleBarNow(widget);
+    QPointer<QWidget> guard(widget);
+    QTimer::singleShot(0, gApp, [guard]() {
+        if (guard && guard->isVisible()) {blendTitleBarNow(guard);}
+    });
+}
+
+/// Styles the title bar of every window when it is shown or gets a new native window.
 class TitleBarStyler : public QObject
 {
 public:
     using QObject::QObject;
 protected:
     bool eventFilter(QObject *object, QEvent *event) override {
-        if (event->type() == QEvent::Show && object->isWidgetType()) {
+        if ((event->type() == QEvent::Show || event->type() == QEvent::WinIdChange)
+                && object->isWidgetType() && static_cast<QWidget*>(object)->isWindow()) {
             blendTitleBar(static_cast<QWidget*>(object));
         }
         return false;
