@@ -124,6 +124,10 @@ public:
         setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     }
 
+    void addSeparator() {
+        mLayout->addSpacing(10);
+    }
+
     void addAction(QAction *action) {
         QToolButton *button = new QToolButton(this);
         button->setObjectName("headerButton");
@@ -135,6 +139,10 @@ public:
         QFont labelFont(button->font());
         labelFont.setPointSizeF(font().pointSizeF() * 0.85);
         button->setFont(labelFont);
+        if (action->isCheckable()) {
+            // room for the longer name of the checked state, so nothing moves
+            button->setMinimumWidth(button->fontMetrics().horizontalAdvance(action->iconText() + "dd") + 16);
+        }
         mLayout->addWidget(button);
     }
 
@@ -256,31 +264,16 @@ MainWindow::MainWindow(QWidget *parent) :
 void MainWindow::createHeader() {
     QHBoxLayout *layout = mHeaderBar->layout();
 
-    // Pause is not a step of the work, so it is a button beside the tabs. It
-    // stops the tuner from listening, e.g. while talking or between two steps.
+    // Pause works like a mute switch: the tuner stops listening, the step
+    // stays as it is. Its button stands with the tools (createActionsAndMenus).
     mPauseAction = new QAction(tr("Pause"), this);
     mPauseAction->setCheckable(true);
     mPauseAction->setShortcut(QKeySequence(Qt::Key_0));
     Theme::setIcon(mPauseAction, Theme::ICON_PAUSE);
     mPauseAction->setIconVisibleInMenu(false);
-    finishAction(mPauseAction, tr("Pause: the tuner does not listen and nothing is recorded. Press again to go back to the step."));
+    finishAction(mPauseAction, tr("Pause: the tuner stops listening, so nothing is recorded. Press again to listen."));
     mPauseAction->setWhatsThis(mPauseAction->statusTip());
-    connect(mPauseAction, SIGNAL(triggered(bool)), this, SLOT(onTogglePause()));
-
-    QToolButton *pauseButton = new QToolButton(this);
-    pauseButton->setObjectName("headerButton");
-    pauseButton->setDefaultAction(mPauseAction);
-    pauseButton->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
-    pauseButton->setIconSize(QSize(18, 18));
-    pauseButton->setFocusPolicy(Qt::NoFocus);
-    pauseButton->setCursor(Qt::PointingHandCursor);
-    QFont labelFont(pauseButton->font());
-    labelFont.setPointSizeF(font().pointSizeF() * 0.85);
-    pauseButton->setFont(labelFont);
-    pauseButton->setMinimumWidth(pauseButton->fontMetrics().horizontalAdvance(tr("Paused")) + 18);
-    layout->addWidget(pauseButton, 0, Qt::AlignVCenter);
-    layout->addSpacing(8);
-    mModeToolButtons[MODE_IDLE] = pauseButton;
+    connect(mPauseAction, SIGNAL(toggled(bool)), this, SLOT(onPauseToggled(bool)));
 
     auto addStep = [this, layout](OperationMode mode, const QString &badge, const QString &title,
                                   const QString &key, const QString &what) {
@@ -308,27 +301,38 @@ void MainWindow::selectMode(OperationMode mode) {
 }
 
 void MainWindow::syncModeButtons() {
+    // One of the three tabs is always selected. The core starts in its idle
+    // mode, which has no tab: the tab of the last step stands in for it.
+    const OperationMode shown = (mCurrentMode == MODE_IDLE) ? mLastWorkMode : mCurrentMode;
     for (int i = 0; i < MODE_COUNT; ++i) {
-        if (mModeToolButtons[i] && i != MODE_IDLE) {mModeToolButtons[i]->setChecked(i == mCurrentMode);}
-        if (mModeActions[i]) {mModeActions[i]->setChecked(i == mCurrentMode);}
-    }
-    if (mPauseAction) {
-        const bool paused = mCurrentMode == MODE_IDLE;
-        mPauseAction->setChecked(paused);
-        mPauseAction->setIconText(paused ? tr("Paused") : tr("Pause"));
+        if (mModeToolButtons[i]) {mModeToolButtons[i]->setChecked(i == shown);}
+        if (mModeActions[i]) {mModeActions[i]->setChecked(i == shown);}
     }
 }
 
-void MainWindow::onTogglePause() {
-    if (mCurrentMode != MODE_IDLE) {
-        selectMode(MODE_IDLE);
-    } else if (mLastWorkMode != MODE_IDLE) {
-        selectMode(mLastWorkMode);
-    } else {
-        // nothing to go back to
-        syncModeButtons();
-        statusBar()->showMessage(tr("Choose a step: 1 Record, 2 Calculate or 3 Tune"), 5000);
-    }
+void MainWindow::onPauseToggled(bool paused) {
+    mPauseAction->setIconText(paused ? tr("Paused") : tr("Pause"));
+    // pausing is muting the microphone, the two switches move together
+    QAction *mute = mVolumeControlGroup->muteMicroAction();
+    if (mute->isChecked() != paused) {mute->setChecked(paused);}
+    mSignalAnalyzerGroup->setPaused(paused);
+    updateRecorderStatus();
+    updateGuide();
+}
+
+OperationMode MainWindow::suggestedStep() const {
+    if (mNumberOfKeys <= 0 || mRecordedKeys < mNumberOfKeys) {return MODE_RECORDING;}
+    if (mComputedKeys < mNumberOfKeys) {return MODE_CALCULATION;}
+    return MODE_TUNING;
+}
+
+void MainWindow::openAtSuggestedStep() {
+    // A piano that was just opened or created starts paused at the step that
+    // comes next, so that noise in the room can not change its recordings.
+    updateProgress();
+    mSuppressSavePrompt = true;
+    mPauseAction->setChecked(true);
+    selectMode(suggestedStep());
 }
 
 //-----------------------------------------------------------------------------
@@ -464,6 +468,7 @@ void MainWindow::createActionsAndMenus() {
     // -------------------------------- Audio --------------------------------
     QMenu *menuAudio = ui->menuBar->addMenu(tr("&Audio"));
     menuAudio->addAction(mVolumeControlGroup->muteMicroAction());
+    connect(mVolumeControlGroup->muteMicroAction(), &QAction::toggled, mPauseAction, &QAction::setChecked);
     if (mVolumeControlGroup->muteSpeakerAction()) {
         menuAudio->addAction(mVolumeControlGroup->muteSpeakerAction());
     }
@@ -547,6 +552,8 @@ void MainWindow::createActionsAndMenus() {
                             mActionOptions, mActionTutorial, mActionShortcuts, mActionTheme}) {
         mHeaderTools->addAction(action);
     }
+    mHeaderTools->addSeparator();
+    mHeaderTools->addAction(mPauseAction);
 
     connect(Theme::Notifier::instance(), SIGNAL(changed()), this, SLOT(onThemeChanged()));
     connect(qApp, &QGuiApplication::applicationStateChanged, this, [](Qt::ApplicationState state) {
@@ -656,12 +663,14 @@ void MainWindow::handleMessage(MessagePtr m) {
         switch (mpf->getFileMessageType()) {
         case MessageProjectFile::FILE_CREATED:
             statusBar()->showMessage(tr("File created"));
+            openAtSuggestedStep();
             break;
         case MessageProjectFile::FILE_EDITED:
             statusBar()->showMessage(tr("File edited"));
             break;
         case MessageProjectFile::FILE_OPENED:
             statusBar()->showMessage(tr("File opened"));
+            openAtSuggestedStep();
             break;
         case MessageProjectFile::FILE_SAVED:
             statusBar()->showMessage(tr("File saved"));
@@ -693,8 +702,10 @@ void MainWindow::handleMessage(MessagePtr m) {
             mCalculationProgressGroup->setVisible(false);
         }
 
-        // ask user if he wants to save
-        if (mCore && mCore->getProjectManager()->hasChangesInFile()) {
+        // ask user if he wants to save (not for the step chosen by the program after opening a file)
+        const bool suppressSavePrompt = mSuppressSavePrompt;
+        mSuppressSavePrompt = false;
+        if (!suppressSavePrompt && mCore && mCore->getProjectManager()->hasChangesInFile()) {
             if (DoNotShowAgainMessageBox::show(DoNotShowAgainMessageBox::MODE_CHANGE_SAVE, this) == QMessageBox::Yes) {
                 // save
                 if (mCore->getProjectManager()->onSaveFile() == ProjectManagerAdapter::R_CANCELED) {
@@ -941,6 +952,7 @@ void MainWindow::onResetNoiseLevel() {
 }
 
 void MainWindow::onToggleMicroMute(bool checked) {
+    if (!mCore) {return;}
     mCore->getAudioInput()->suspend(checked);
 }
 
@@ -1093,11 +1105,14 @@ void MainWindow::onModeTune(bool checked) {
 }
 
 void MainWindow::onSelectNextMode() {
-    selectMode(static_cast<OperationMode>((mCurrentMode + 1) % MODE_COUNT));
+    // Record, Calculate, Tune and around again
+    const int step = (mCurrentMode == MODE_IDLE ? mLastWorkMode : mCurrentMode) - MODE_RECORDING;
+    selectMode(static_cast<OperationMode>(MODE_RECORDING + (step + 1) % 3));
 }
 
 void MainWindow::onSelectPreviousMode() {
-    selectMode(static_cast<OperationMode>((mCurrentMode - 1 + MODE_COUNT) % MODE_COUNT));
+    const int step = (mCurrentMode == MODE_IDLE ? mLastWorkMode : mCurrentMode) - MODE_RECORDING;
+    selectMode(static_cast<OperationMode>(MODE_RECORDING + (step + 2) % 3));
 }
 
 void MainWindow::onToggleFullscreen() {
@@ -1165,7 +1180,7 @@ void MainWindow::onMidiMessageReceived(const QMidiMessage &message) {
 //-----------------------------------------------------------------------------
 
 void MainWindow::updateProgress() {
-    if (!mCore || !mModeToolButtons[MODE_IDLE]) {return;}
+    if (!mCore || !mModeToolButtons[MODE_RECORDING]) {return;}
 
     Piano &piano = mCore->getPianoManager()->getPiano();
     const double concertPitch = piano.getConcertPitch();
@@ -1213,7 +1228,7 @@ void MainWindow::updateProgress() {
 }
 
 void MainWindow::updateGuide() {
-    if (!mModeToolButtons[MODE_IDLE]) {return;}
+    if (!mModeToolButtons[MODE_RECORDING]) {return;}
 
     using Theme::keyCap;
     const bool allRecorded = mNumberOfKeys > 0 && mRecordedKeys == mNumberOfKeys;
@@ -1225,7 +1240,16 @@ void MainWindow::updateGuide() {
         selectedName = QString::fromStdString(mCore->getPianoManager()->getPiano().getKeyboard().getNoteName(selected));
     }
 
+    const bool paused = mPauseAction && mPauseAction->isChecked();
+
     QString text;
+    if (paused && (mCurrentMode == MODE_RECORDING || mCurrentMode == MODE_TUNING)) {
+        text = (mCurrentMode == MODE_RECORDING)
+                ? tr("Paused: the tuner is not listening, nothing is recorded. Press %1 to listen and record keys.").arg(keyCap("0"))
+                : tr("Paused: the tuner is not listening. Press %1 to listen and tune.").arg(keyCap("0"));
+        if (ui->guideText->text() != text) {ui->guideText->setText(text);}
+        return;
+    }
     switch (mCurrentMode) {
     case MODE_IDLE:
         if (mRecordedKeys == 0) {
@@ -1325,7 +1349,8 @@ void MainWindow::updateGraphCaptions() {
 
 void MainWindow::updateRecorderStatus() {
     if (!mSignalAnalyzerGroup) {return;}
-    const bool listening = mCurrentMode == MODE_RECORDING || mCurrentMode == MODE_TUNING;
+    const bool paused = mPauseAction && mPauseAction->isChecked();
+    const bool listening = (mCurrentMode == MODE_RECORDING || mCurrentMode == MODE_TUNING) && !paused;
     if (!listening) {
         mSignalAnalyzerGroup->setStatus(tr("Paused"));
         return;

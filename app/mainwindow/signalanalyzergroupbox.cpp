@@ -40,7 +40,7 @@ SignalAnalyzerGroupBox::SignalAnalyzerGroupBox(QWidget *parent) :
     statusLayout->setSpacing(2);
     mainLayout->addLayout(statusLayout);
 
-    RecordingStatusGraphicsView *statusView = new RecordingStatusGraphicsView(this);
+    RecordingStatusGraphicsView *statusView = mStatusView = new RecordingStatusGraphicsView(this);
     statusLayout->addWidget(statusView, 1, Qt::AlignHCenter);
 
     mStatusLabel = new QLabel;
@@ -95,4 +95,8 @@ SignalAnalyzerGroupBox::SignalAnalyzerGroupBox(QWidget *parent) :
     mFrequencyLabel->setWhatsThis(tr("This label shows the ground frequency of the selected key."));
     mFrequencyLabel->setToolTip(tr("Fundamental frequency of the selected key"));
     hzLabel->setWhatsThis(mFrequencyLabel->whatsThis());
+}
+
+void SignalAnalyzerGroupBox::setPaused(bool paused) {
+    mStatusView->setPaused(paused);
 }

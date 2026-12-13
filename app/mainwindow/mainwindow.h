@@ -225,14 +225,23 @@ private:
     QToolBar *mFileToolBar = nullptr;
 
     /// Buttons of the workflow steps, one for each mode.
-    /// The entry of the idle mode is the pause button, the others are the tabs.
+    /// The tabs of the three steps (no entry for the idle mode).
     QAbstractButton *mModeToolButtons[OperationMode::MODE_COUNT];
 
     /// The tabs of the three steps (no entry for the idle mode)
     WorkflowStepButton *mStepButtons[OperationMode::MODE_COUNT];
 
-    /// The step that was active before the pause, MODE_IDLE if there was none
-    OperationMode mLastWorkMode = MODE_IDLE;
+    /// The step shown while the core is still in its idle mode
+    OperationMode mLastWorkMode = MODE_RECORDING;
+
+    /// Set while the program itself selects a step, which should not ask to save
+    bool mSuppressSavePrompt = false;
+
+    /// \brief The step that comes next for the piano as it is: record, calculate or tune.
+    OperationMode suggestedStep() const;
+
+    /// \brief Pause and show the step that comes next for a piano that was just loaded.
+    void openAtSuggestedStep();
 
     ///////////////////////////////////////////////////////////////////////////////
     /// \brief Switch to a mode and show it in the head of the window.
@@ -397,10 +406,10 @@ public slots:
     void onModeIdle(bool);
 
     ///////////////////////////////////////////////////////////////////////////////
-    /// \brief Slot of the pause button: pause, or go back to the step before the pause.
+    /// \brief Slot of the pause button: stop or resume listening, like a mute switch.
     ///
     ///////////////////////////////////////////////////////////////////////////////
-    void onTogglePause();
+    void onPauseToggled(bool paused);
 
     ///////////////////////////////////////////////////////////////////////////////
     /// \brief Slot to switch to recording mode.

@@ -22,6 +22,8 @@
 
 #include <QLabel>
 
+class RecordingStatusGraphicsView;
+
 #include "prerequisites.h"
 
 #include "widgets/displaysizedependinggroupbox.h"
@@ -37,11 +39,13 @@ public:
     void setKey(QString key) {mKeyLabel->setText(key);}
     void setFrequency(QString f) {mFrequencyLabel->setText(f);}
     void setStatus(QString s) {mStatusLabel->setText(s);}
+    void setPaused(bool paused);
 
 private:
     QLabel *mKeyLabel;
     QLabel *mFrequencyLabel;
     QLabel *mStatusLabel;
+    RecordingStatusGraphicsView *mStatusView = nullptr;
 };
 
 #endif // SIGNALANALYZERGROUPBOX_H

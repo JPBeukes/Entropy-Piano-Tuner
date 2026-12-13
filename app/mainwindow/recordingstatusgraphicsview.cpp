@@ -125,7 +125,7 @@ void RecordingStatusGraphicsView::handleMessage(MessagePtr m) {
 
 void RecordingStatusGraphicsView::applyTheme() {
     mRecordDot->setBrush(QBrush(Theme::bad()));
-    mReadyRing->setPen(QPen(mListening ? Theme::good() : Theme::textMuted(), 9));
+    mReadyRing->setPen(QPen((mListening && !mPaused) ? Theme::good() : Theme::textMuted(), 9));
     mReadyRing->setBrush(Qt::NoBrush);
     QConicalGradient gradient(0, 0, 0);
     QColor arc(Theme::info());

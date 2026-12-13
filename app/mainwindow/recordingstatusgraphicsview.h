@@ -61,6 +61,9 @@ public:
 
     virtual QSize minimumSizeHint() const override final {return QSize(20, 20);}
 
+    /// The ring is grey while the tuner is paused.
+    void setPaused(bool paused) {mPaused = paused; applyTheme();}
+
 protected:
     virtual QSize sizeHint() const override final;
     ///////////////////////////////////////////////////////////////////////////////
@@ -116,6 +119,7 @@ private:
     QGraphicsEllipseItem *mRecordDot = nullptr;
     QGraphicsPathItem *mProgressArc = nullptr;
     bool mListening = false;
+    bool mPaused = false;
 
     /// Colour the symbols in the colours of the theme
     void applyTheme();
