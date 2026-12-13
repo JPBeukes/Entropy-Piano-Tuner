@@ -24,13 +24,18 @@
 #include <QBoxLayout>
 #include <QDebug>
 
+#include "theme.h"
+
 const QRectF RecordingStatusGraphicsView::SCENE_RECT(-50, -50, 100, 100);
 
 RecordingStatusGraphicsView::RecordingStatusGraphicsView(QWidget *parent)
     : QGraphicsView(parent),
       mScene(SCENE_RECT)
 {
-    setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Expanding);
+    setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    setFixedSize(44, 44);
+    setRenderHint(QPainter::Antialiasing);
+    setToolTip(tr("Grey ring: not listening. Green ring: waiting for a keystroke. Red dot: recording. Blue arc: analysing the recording."));
     setWhatsThis(tr("This item displays the status of the recorder. A red circle indicates that the audio signal is currently recorded. A blue rotating circle is shown when the program processes the recorded signal. A green pause symbol is displayed if you can record the next key."));
 
     // no background, and no border!
@@ -38,33 +43,23 @@ RecordingStatusGraphicsView::RecordingStatusGraphicsView(QWidget *parent)
 
     setScene(&mScene);
 
-    // record
-    mRecordItems.push_back(mScene.addEllipse(-44, -42, 91, 91, QPen(Qt::darkRed), QBrush(Qt::darkRed)));
-    mRecordItems.push_back(mScene.addEllipse(-45, -45, 90, 90, QPen(), QBrush(Qt::red)));
+    // recording: filled red dot
+    mRecordItems.push_back(mScene.addEllipse(-40, -40, 80, 80, QPen(Qt::NoPen), QBrush(Theme::bad())));
 
-    // pause rects
-    mPauseItems.push_back(mScene.addRect(-45, -45, 35, 90, QPen(Qt::darkGreen), QBrush(Qt::darkGreen)));
-    mPauseItems.push_back(mScene.addRect(-45, -45, 31, 87, QPen(Qt::lightGray), QBrush(Qt::green)));
-    mPauseItems.push_back(mScene.addRect(10, -45, 35, 90, QPen(Qt::darkGreen), QBrush(Qt::darkGreen)));
-    mPauseItems.push_back(mScene.addRect(10, -45, 31, 87, QPen(Qt::lightGray), QBrush(Qt::green)));
+    // waiting for a keystroke: ring, green while listening and grey otherwise
+    mReadyRing = mScene.addEllipse(-38, -38, 76, 76, QPen(Theme::textMuted(), 9), QBrush(Qt::NoBrush));
+    mPauseItems.push_back(mReadyRing);
 
-
-    // progress arcs
+    // analysing: rotating blue arc
     QPainterPath path;
-    path.arcMoveTo(-45, -45, 90, 90, 0);
-    path.arcTo(-45, -45, 90, 90, 0, 360);
+    path.arcMoveTo(-38, -38, 76, 76, 0);
+    path.arcTo(-38, -38, 76, 76, 0, 360);
     QConicalGradient gradient(0, 0, 0);
-    gradient.setColorAt(0, QColor(0, 0, 0, 255));
-    gradient.setColorAt(1, QColor(0, 0, 0, 0));
-    mProgressItems.push_back(mScene.addPath(path, QPen(QBrush(gradient), 10, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin)));
-
-    path = QPainterPath();
-    path.arcMoveTo(-45, -45, 90, 90, 0);
-    path.arcTo(-45, -45, 90, 90, 0, 360);
-    gradient = QConicalGradient(0, 0, 0);
-    gradient.setColorAt(0, QColor(50, 50, 255, 255));
-    gradient.setColorAt(1, QColor(50, 50, 255, 0));
-    mProgressItems.push_back(mScene.addPath(path, QPen(QBrush(gradient), 8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin)));
+    QColor arc(Theme::info());
+    gradient.setColorAt(0, arc);
+    arc.setAlpha(0);
+    gradient.setColorAt(1, arc);
+    mProgressItems.push_back(mScene.addPath(path, QPen(QBrush(gradient), 9, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin)));
 
     QObject::connect(&mProgressTimer, SIGNAL(timeout()), this, SLOT(onProcess()));
 
@@ -80,8 +75,7 @@ RecordingStatusGraphicsView::~RecordingStatusGraphicsView()
 }
 
 QSize RecordingStatusGraphicsView::sizeHint() const {
-    double h = height();
-    return QSize(h, h);
+    return QSize(44, 44);
 }
 
 void RecordingStatusGraphicsView::showEvent(QShowEvent *event) {
@@ -110,6 +104,12 @@ void RecordingStatusGraphicsView::handleMessage(MessagePtr m) {
             setItemVisible(mPauseItems, true);
             mProgressTimer.stop();
         }
+        break;
+    }
+    case Message::MSG_MODE_CHANGED: {
+        auto mmc(std::static_pointer_cast<MessageModeChanged>(m));
+        const bool listening = mmc->getMode() == MODE_RECORDING || mmc->getMode() == MODE_TUNING;
+        mReadyRing->setPen(QPen(listening ? Theme::good() : Theme::textMuted(), 9));
         break;
     }
     case Message::MSG_RECORDING_STARTED:

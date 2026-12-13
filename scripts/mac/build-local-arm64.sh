@@ -4,6 +4,9 @@ set -euo pipefail
 SOURCE_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK_DIR="$(dirname "$SOURCE_DIR")"
 QT_DIR="${QT_DIR:-/opt/homebrew/opt/qt@5}"
+# BUILD_NAME selects the output folder beside the checkout, so a second build
+# can live next to a copy of the app that is in use.
+BUILD_NAME="${BUILD_NAME:-build-arm64}"
 MIDI_REV=4ada7e12f4fc73392a7b4c6407349e3af9ae2e4c
 export QMAKEPATH="$WORK_DIR/build-qtmidi"
 export PATH="$QT_DIR/bin:$PATH"
@@ -24,12 +27,12 @@ if git -C "$QWT_DIR" apply --check "$PATCH_FILE" 2>/dev/null; then
 elif ! git -C "$QWT_DIR" apply --reverse --check "$PATCH_FILE" 2>/dev/null; then
     echo 'Qwt patch conflicts with local changes. Checkout left untouched.' >&2; exit 1
 fi
-mkdir -p "$WORK_DIR/build-qtmidi" "$WORK_DIR/build-arm64"
+mkdir -p "$WORK_DIR/build-qtmidi" "$WORK_DIR/$BUILD_NAME"
 cd "$WORK_DIR/build-qtmidi"
 qmake "$WORK_DIR/qtmidi/qtmidi.pro" CONFIG+=release QMAKE_APPLE_DEVICE_ARCHS=arm64 > configure.log 2>&1
 make -j"${JOBS:-8}" > build.log 2>&1
-cd "$WORK_DIR/build-arm64"
+cd "$WORK_DIR/$BUILD_NAME"
 qmake "$SOURCE_DIR/entropypianotuner.pro" -r CONFIG+=release QMAKE_APPLE_DEVICE_ARCHS=arm64 > configure.log 2>&1
 make -j"${JOBS:-8}" > build.log 2>&1
-python3 "$SOURCE_DIR/scripts/mac/deploy-local.py" "$WORK_DIR" "$QT_DIR"
-echo "Built $WORK_DIR/build-arm64/bin/entropypianotuner.app"
+python3 "$SOURCE_DIR/scripts/mac/deploy-local.py" "$WORK_DIR" "$QT_DIR" "$BUILD_NAME"
+echo "Built $WORK_DIR/$BUILD_NAME/bin/entropypianotuner.app"

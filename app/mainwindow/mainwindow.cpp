@@ -55,7 +55,17 @@
 #include <QProcess>
 #endif
 
+#include <QActionGroup>
+#include <QMenu>
+#include <QMenuBar>
+#include <QLabel>
+#include <cmath>
+
 #include "dialogs/aboutdialog.h"
+#include "dialogs/shortcutsdialog.h"
+#include "keyboard/keyboardgraphicsview.h"
+#include "workflowstepbutton.h"
+#include "theme.h"
 #include "dialogs/autoclosingmessagebox.h"
 #include "dialogs/donotshowagainmessagebox.h"
 #include "dialogs/editpianosheet/editpianosheetdialog.h"
@@ -77,170 +87,45 @@ MainWindow::MainWindow(QWidget *parent) :
 {
     ui->setupUi(this);
     ui->graphSplitter->setSizes(QList<int>() << 200 << 200);
+    ui->guideBar->setObjectName("guideBar");
+    ui->guideText->setObjectName("guideText");
+    ui->tuningCurveCaption->setObjectName("captionLabel");
+    ui->spectrumCaption->setObjectName("captionLabel");
 
     // this is in mm
     qreal maxDisplaySize = std::max(QGuiApplication::primaryScreen()->physicalSize().width(),
                                     QGuiApplication::primaryScreen()->physicalSize().height());
-    new DisplaySizeDefines(maxDisplaySize * 0.0393701, ui->modeToolBar->fontMetrics().height());  // convert mm to inch
+    new DisplaySizeDefines(maxDisplaySize * 0.0393701, fontMetrics().height());  // convert mm to inch
     // switch for testing a display size
     // new DisplaySizeDefines(DS_XSMALL);
 
     mVolumeControlGroup = new VolumeControlGroupBox(this);
-    ui->controlLayout->addWidget(mVolumeControlGroup, 1);
+    ui->controlLayout->addWidget(mVolumeControlGroup, 3);
     QObject::connect(this, SIGNAL(modeChanged(OperationMode)), mVolumeControlGroup, SLOT(onModeChanged(OperationMode)));
     QObject::connect(mVolumeControlGroup, SIGNAL(refreshInputLevels()), this, SLOT(onResetNoiseLevel()));
     QObject::connect(mVolumeControlGroup, SIGNAL(muteMicroToggled(bool)), this, SLOT(onToggleMicroMute(bool)));
     QObject::connect(mVolumeControlGroup, SIGNAL(muteSpeakerToggled(bool)), this, SLOT(onToggleSpeakerMute(bool)));
 
     mSignalAnalyzerGroup = new SignalAnalyzerGroupBox(this);
-    ui->controlLayout->addWidget(mSignalAnalyzerGroup, 0);
+    ui->controlLayout->addWidget(mSignalAnalyzerGroup, 2);
     QObject::connect(this, SIGNAL(modeChanged(OperationMode)), mSignalAnalyzerGroup, SLOT(onModeChanged(OperationMode)));
 
     mTuningIndicatorGroup = new TuningIndicatorGroupBox(this);
-    ui->controlLayout->addWidget(mTuningIndicatorGroup, 1);
+    ui->controlLayout->addWidget(mTuningIndicatorGroup, 3);
     QObject::connect(this, SIGNAL(modeChanged(OperationMode)), mTuningIndicatorGroup, SLOT(onModeChanged(OperationMode)));
+    mTuningIndicatorGroup->setVisible(false);   // only visible while tuning
 
     mKeyboardGraphicsView = new KeyboardGraphicsView(this);
     qobject_cast<QBoxLayout*>(ui->centralWidget->layout())->addWidget(mKeyboardGraphicsView);
 
+    for (int i = 0; i < MODE_COUNT; ++i) {
+        mModeToolButtons[i] = nullptr;
+        mModeActions[i] = nullptr;
+    }
 
-    // Tool bars
-    int iconSize = ui->modeToolBar->fontMetrics().height();
-    QSize modeIconSize = QSize(iconSize, iconSize) * 2;
-    ui->modeToolBar->setObjectName("modeToolBar");
-    ui->modeToolBar->setIconSize(QSize(iconSize, iconSize) * 2);
-
-
-    QScrollArea *modeScrollArea = new QScrollArea;
-    ui->modeToolBar->addWidget(modeScrollArea);
-    ui->modeToolBar->setContextMenuPolicy(Qt::PreventContextMenu);
-    modeScrollArea->setWidgetResizable(true);
-    modeScrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    modeScrollArea->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    modeScrollArea->setStyleSheet("\
-                        QScrollArea { background: transparent; } \
-                        QScrollArea > QWidget > QWidget { background: transparent; } \
-                        ");
-    modeScrollArea->setFrameShape(QFrame::NoFrame);
-    QScroller::grabGesture(modeScrollArea->viewport(), QScroller::LeftMouseButtonGesture);
-    QWidget *modeScrollContents = new QWidget;
-    modeScrollArea->setWidget(modeScrollContents);
-    modeScrollContents->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
-    QVBoxLayout *modeScrollLayout = new QVBoxLayout;
-    modeScrollLayout->setMargin(0);
-    modeScrollLayout->setSpacing(0);
-    modeScrollContents->setLayout(modeScrollLayout);
-
-    QButtonGroup *group = new QButtonGroup(this);
-
-    auto createModeToolButton = [this, modeIconSize, group, modeScrollLayout]() {
-        QToolButton *b = new QToolButton(this);
-        group->addButton(b);
-        b->setAutoRaise(true);
-        b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
-        b->setCheckable(true);
-        b->setIconSize(modeIconSize);
-        b->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
-
-        modeScrollLayout->addWidget(b);
-        return b;
-    };
-
-    QToolButton *idleButton = createModeToolButton();
-    idleButton->setText(tr("Idle"));
-    idleButton->setIcon(QIcon(":/media/icons/system-idle.png"));
-    idleButton->setWhatsThis(tr("Press this button to switch to the idle mode."));
-    connect(idleButton, SIGNAL(toggled(bool)), this, SLOT(onModeIdle(bool)));
-
-    QToolButton *recordingButton = createModeToolButton();
-    recordingButton->setText(tr("Record"));
-    recordingButton->setIcon(QIcon::fromTheme("audio-input-microphone", QIcon(":/media/icons/audio-input-microphone.png")));
-    recordingButton->setWhatsThis(tr("Press this button to switch to the recording mode."));
-    connect(recordingButton, SIGNAL(toggled(bool)), this, SLOT(onModeRecord(bool)));
-
-    QToolButton *calculatingButton = createModeToolButton();
-    calculatingButton->setText(tr("Calculate"));
-    calculatingButton->setIcon(QIcon(":/media/icons/note.png"));
-    calculatingButton->setWhatsThis(tr("Press this button to switch to the calculation mode."));
-    connect(calculatingButton, SIGNAL(toggled(bool)), this, SLOT(onModeCalculate(bool)));
-
-    QToolButton *tuningButton = createModeToolButton();
-    tuningButton->setText(tr("Tune"));
-    tuningButton->setIcon(QIcon(":/media/icons/wrest.png"));
-    tuningButton->setWhatsThis(tr("Press this button to switch to the tuning mode."));
-    connect(tuningButton, SIGNAL(toggled(bool)), this, SLOT(onModeTune(bool)));
-
-    idleButton->setChecked(true);
-
-    modeScrollLayout->addStretch();
-
-    mModeToolButtons[MODE_IDLE] = idleButton;
-    mModeToolButtons[MODE_RECORDING] = recordingButton;
-    mModeToolButtons[MODE_CALCULATION] = calculatingButton;
-    mModeToolButtons[MODE_TUNING] = tuningButton;
-
-    // helper function to get default icon from system or from local icon theme
-    auto iconFromTheme = [](const QString &s)  {return QIcon::fromTheme(s, QIcon(":/media/icons/" + s + ".png"));};
-
-    // file tool bar, containing most relevant buttons
-    mFileToolBar = new QToolBar(tr("Documents and tools"));
-    mFileToolBar->setObjectName("fileToolBar");
-    addToolBar(Qt::TopToolBarArea, mFileToolBar);
-    mFileToolBar->setAllowedAreas(Qt::TopToolBarArea | Qt::LeftToolBarArea);
-    mFileToolBar->setMovable(false);
-    mFileToolBar->setIconSize(QSize(iconSize, iconSize) * 1.5);
-    mFileToolBar->addAction(iconFromTheme("document-new"), tr("New"), this, SLOT(onFileNew()));
-    mFileToolBar->addAction(iconFromTheme("document-open"), tr("Open"), this, SLOT(onFileOpen()));
-    mFileToolBar->addAction(iconFromTheme("document-save"), tr("Save"), this, SLOT(onFileSave()));
-    mFileToolBar->addAction(iconFromTheme("document-save-as"), tr("Save as"), this, SLOT(onFileSaveAs()));
-    mFileToolBar->addAction(iconFromTheme("edit-piano-sheet"), tr("Edit piano data sheet"), this, SLOT(onEditPianoDataSheet()));
-    mFileToolBar->addAction(iconFromTheme("edit-clear"), tr("Clear pitch markers"), this, SLOT(onResetRecording()));
-    mFileToolBar->addSeparator();
-    mFileToolBar->addAction(iconFromTheme("preferences-system"), tr("Options"), this, SLOT(onOptions()));
-    mFileToolBar->addAction(QIcon(":/media/icons/mathematical_plot.png"), tr("Graphs"), this, SLOT(onOpenPlots()));
-    mFileToolBar->setContextMenuPolicy(Qt::PreventContextMenu);
-
-    QToolBar *helpToolBar = new QToolBar(tr("Help"));
-    helpToolBar->setObjectName("helpToolBar");
-    addToolBar(Qt::TopToolBarArea, helpToolBar);
-    helpToolBar->setMovable(false);
-    helpToolBar->setFloatable(false);
-    helpToolBar->setAllowedAreas(Qt::TopToolBarArea | Qt::LeftToolBarArea);
-    helpToolBar->setIconSize(mFileToolBar->iconSize());
-    helpToolBar->setContextMenuPolicy(Qt::PreventContextMenu);
-
-    QWidget *tbStretch = new QWidget;
-    helpToolBar->addWidget(tbStretch);
-    tbStretch->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
-    tbStretch->setVisible(true);
-
-    helpToolBar->addAction(iconFromTheme("help-contents"), tr("Tutorial"), this, SLOT(onTutorial()));
-    //helpToolBar->addAction(iconFromTheme("accessories-text-editor"), tr("Log"), this, SLOT(onViewLog()));
-    helpToolBar->addAction(iconFromTheme("help-about"), tr("About"), this, SLOT(onAbout()));
-
-
-    // main menu icons
-#if CONFIG_MENU_ICONS
-    ui->action_New->setIcon(iconFromTheme("document-new"));
-    ui->actionOpen->setIcon(iconFromTheme("document-open"));
-    ui->actionSave->setIcon(iconFromTheme("document-save"));
-    ui->actionSave_As->setIcon(iconFromTheme("document-save-as"));
-    ui->actionExit->setIcon(iconFromTheme("application-exit"));
-    ui->actionEdit_piano_data_sheet->setIcon(iconFromTheme("edit-piano-sheet"));
-    ui->actionClear_pitches->setIcon(iconFromTheme("edit-clear"));
-    ui->actionOptions->setIcon(iconFromTheme("preferences-system"));
-    ui->actionTutorial->setIcon(iconFromTheme("help-contents"));
-    ui->actionView_log->setIcon(iconFromTheme("accessories-text-editor"));
-    ui->actionAbout->setIcon(iconFromTheme("help-about"));
-#endif
-
-#ifdef Q_OS_DESKTOP
-    // enable export button
-    QAction *exportAction = new QAction(tr("Export"), ui->menuFile);
-    QObject::connect(exportAction, SIGNAL(triggered(bool)), this, SLOT(onExport()));
-    ui->menuFile->insertAction(ui->actionShare, exportAction);
-    ui->menuFile->insertSeparator(exportAction);
-#endif
+    // head of the window, then the menus (which also list the actions of the head)
+    createHeader();
+    createActionsAndMenus();
 
 #if __APPLE__
 #   if defined(TARGET_IPHONE_SIMULATOR) || defined(TARGET_OS_IPHONE)
@@ -250,44 +135,32 @@ MainWindow::MainWindow(QWidget *parent) :
 
 #ifdef __ANDROID__
     // show share button on android
-    ui->actionShare->setVisible(true);
+    mActionShare->setVisible(true);
 #endif  // __ANDROID__
-
-#if EPT_WHATS_THIS_ENABLED
-    QAction *whatsThisAction = QWhatsThis::createAction(this);
-    whatsThisAction->setIcon(QIcon(":/media/icons/help-context.png"));
-    whatsThisAction->setCheckable(true);
-    ui->menuHelp->addAction(whatsThisAction);
-    helpToolBar->addAction(whatsThisAction);
-#endif  // EPT_WHATS_THIS_ENABLED
-
-    // create shortcuts
-    new QShortcut(QKeySequence(Qt::Key_Tab), this, SLOT(onSelectNextMode()));
-    new QShortcut(QKeySequence(Qt::SHIFT | Qt::Key_Tab), this, SLOT(onSelectPreviousMode()));
-    new QShortcut(QKeySequence(Qt::Key_F11), this, SLOT(onToggleFullscreen()));
-    new QShortcut(QKeySequence(Qt::Key_F), this, SLOT(onToggleFullscreen()));
-    new QShortcut(QKeySequence::FullScreen, this, SLOT(onToggleFullscreen()));
-    new QShortcut(QKeySequence(Qt::Key_Space), this, SLOT(onToggleTuningIndictator()));
-
-    ui->action_New->setShortcut(QKeySequence::New);
-    ui->actionOpen->setShortcut(QKeySequence::Open);
-    ui->actionSave->setShortcut(QKeySequence::Save);
-    ui->actionSave_As->setShortcut(QKeySequence::SaveAs);
-    ui->actionExit->setShortcut(QKeySequence::Quit);
-    ui->actionOptions->setShortcut(QKeySequence::Preferences);
-    ui->actionTutorial->setShortcut(QKeySequence::HelpContents);
-    ui->actionEdit_piano_data_sheet->setShortcut(QKeySequence(Qt::Key_F9));
 
     ui->fourierSpectrumGraphics->setKeyboard(mKeyboardGraphicsView);
     ui->tuningCurveGraphicsView->setKeyboard(mKeyboardGraphicsView);
 
-
+    // header, guide and cards keep their height, graphs and keyboard share the rest
     QBoxLayout *mainLayout = qobject_cast<QBoxLayout*>(centralWidget()->layout());
     mainLayout->setStretch(0, 0);
-    mainLayout->setStretch(1, 1);
+    mainLayout->setStretch(1, 0);
+    mainLayout->setStretch(2, 0);
     mainLayout->setStretch(3, 1);
+    mainLayout->setStretch(4, 0);     // the keyboard takes the height that fits its width
+
+    // permanent information on the right of the status bar
+    mStatusPitchLabel = new QLabel;
+    mStatusPitchLabel->setToolTip(tr("Concert pitch of this piano. Change it in the piano data sheet."));
+    statusBar()->addPermanentWidget(mStatusPitchLabel);
+    QLabel *shortcutHint = new QLabel(tr("Press %1 for all shortcuts").arg("?"));
+    statusBar()->addPermanentWidget(shortcutHint);
 
     mProgressDisplay = new ProgressDisplay(this);
+
+    updateGraphCaptions();
+    updateRecorderStatus();
+    updateGuide();
 
 #if CONFIG_DIALOG_SIZE == 1
     // reset old settings (windows size/position and splitter)
@@ -301,10 +174,264 @@ MainWindow::MainWindow(QWidget *parent) :
     if (sizes.size() > 0) {
         ui->graphSplitter->setSizes(sizes);
     }
+    mActionShowGuide->setChecked(settings.value("mainwindow/showGuide", true).toBool());
     show();
 #else
     SHOW_DIALOG(this);
 #endif  // CONFIG_DIALOG_SIZE
+}
+
+//-----------------------------------------------------------------------------
+//                          Head of the main window
+//-----------------------------------------------------------------------------
+
+void MainWindow::createHeader() {
+    QButtonGroup *group = new QButtonGroup(this);
+
+    auto addStep = [this, group](OperationMode mode, const QString &badge, const QString &title,
+                                 const QString &key, const QString &what, const char *slot) {
+        WorkflowStepButton *b = new WorkflowStepButton(badge, title, key, this);
+        group->addButton(b);
+        b->setWhatsThis(what);
+        b->setToolTip(QString("%1 (%2)").arg(what, key));
+        ui->headerLayout->addWidget(b);
+        connect(b, SIGNAL(toggled(bool)), this, slot);
+        mModeToolButtons[mode] = b;
+        return b;
+    };
+    auto addArrow = [this]() {
+        QLabel *arrow = new QLabel(QString(QChar(0x203A)));     // single right angle quotation mark
+        arrow->setObjectName("captionLabel");
+        QFont f(arrow->font());
+        f.setPointSizeF(f.pointSizeF() * 1.6);
+        arrow->setFont(f);
+        ui->headerLayout->addWidget(arrow);
+    };
+
+    WorkflowStepButton *idleButton =
+    addStep(MODE_IDLE, QString(QChar(0x2016)), tr("Idle"), "0",
+            tr("Pause: the tuner does not listen and nothing is recorded"), SLOT(onModeIdle(bool)));
+    idleButton->setSubtitle(tr("Not listening"));
+    ui->headerLayout->addSpacing(10);
+    addStep(MODE_RECORDING, "1", tr("Record"), "1",
+            tr("Step 1: record every key of the piano once"), SLOT(onModeRecord(bool)));
+    addArrow();
+    addStep(MODE_CALCULATION, "2", tr("Calculate"), "2",
+            tr("Step 2: calculate the tuning curve from the recordings"), SLOT(onModeCalculate(bool)));
+    addArrow();
+    addStep(MODE_TUNING, "3", tr("Tune"), "3",
+            tr("Step 3: tune the strings to the calculated pitches"), SLOT(onModeTune(bool)));
+
+    idleButton->setChecked(true);
+
+    ui->headerLayout->addStretch(1);
+}
+
+//-----------------------------------------------------------------------------
+//                     Actions, menus and keyboard shortcuts
+//-----------------------------------------------------------------------------
+
+void MainWindow::finishAction(QAction *action, const QString &description) {
+    QString tip = description.isEmpty() ? action->text().remove('&') : description;
+    action->setStatusTip(tip);
+    if (!action->shortcut().isEmpty()) {
+        tip += QString(" (%1)").arg(action->shortcut().toString(QKeySequence::NativeText));
+    }
+    action->setToolTip(tip);
+}
+
+void MainWindow::createActionsAndMenus() {
+    // helper function to get default icon from system or from local icon theme
+    auto iconFromTheme = [](const QString &s)  {return QIcon::fromTheme(s, QIcon(":/media/icons/" + s + ".png"));};
+    Q_UNUSED(iconFromTheme);
+
+    auto add = [this](QMenu *menu, const QString &text, const QList<QKeySequence> &shortcuts,
+                      const QObject *receiver, const char *slot, const QString &description = QString()) {
+        QAction *action = new QAction(text, this);
+        action->setShortcuts(shortcuts);
+        if (receiver && slot) {
+            connect(action, SIGNAL(triggered(bool)), receiver, slot);
+        }
+        finishAction(action, description);
+        menu->addAction(action);
+        return action;
+    };
+    auto keys = [](const QKeySequence &a, const QKeySequence &b = QKeySequence(), const QKeySequence &c = QKeySequence()) {
+        QList<QKeySequence> list;
+        for (const QKeySequence &k : {a, b, c}) {
+            if (!k.isEmpty() && !list.contains(k)) {list.append(k);}
+        }
+        return list;
+    };
+    const QList<QKeySequence> none;
+
+    // ------------------------------- File -------------------------------
+    QMenu *menuFile = mMenuFile = ui->menuBar->addMenu(tr("&File"));
+    QAction *actionNew = add(menuFile, tr("&New"), keys(QKeySequence::New), this, SLOT(onFileNew()),
+                             tr("Start with a new, empty piano"));
+    mActionOpen = add(menuFile, tr("&Open"), keys(QKeySequence::Open), this, SLOT(onFileOpen()),
+                      tr("Open a piano file"));
+    menuFile->addSeparator();
+    mActionSave = add(menuFile, tr("&Save"), keys(QKeySequence::Save), this, SLOT(onFileSave()),
+                      tr("Save the recordings and the tuning of this piano"));
+    QAction *actionSaveAs = add(menuFile, tr("Save &As"), keys(QKeySequence::SaveAs), this, SLOT(onFileSaveAs()));
+#ifdef Q_OS_DESKTOP
+    menuFile->addSeparator();
+    add(menuFile, tr("Export"), keys(QKeySequence(Qt::CTRL | Qt::Key_E)), this, SLOT(onExport()),
+        tr("Export the data of this piano to another file format"));
+#endif
+    menuFile->addSeparator();
+    mActionShare = add(menuFile, tr("Share"), none, this, SLOT(onFileShare()));
+    mActionShare->setVisible(false);
+    QAction *actionExit = add(menuFile, tr("E&xit"), keys(QKeySequence::Quit), this, SLOT(close()));
+
+    // ----------------------------- Workflow -----------------------------
+    QMenu *menuWorkflow = ui->menuBar->addMenu(tr("&Workflow"));
+    QActionGroup *modeGroup = new QActionGroup(this);
+    struct ModeEntry {OperationMode mode; QString text; Qt::Key key;};
+    const QList<ModeEntry> modeEntries = {
+        {MODE_IDLE, tr("Idle"), Qt::Key_0},
+        {MODE_RECORDING, tr("Step 1: Record"), Qt::Key_1},
+        {MODE_CALCULATION, tr("Step 2: Calculate"), Qt::Key_2},
+        {MODE_TUNING, tr("Step 3: Tune"), Qt::Key_3},
+    };
+    for (const ModeEntry &entry : modeEntries) {
+        QAction *action = add(menuWorkflow, entry.text, keys(QKeySequence(entry.key)), nullptr, nullptr,
+                              mModeToolButtons[entry.mode]->whatsThis());
+        action->setCheckable(true);
+        modeGroup->addAction(action);
+        // the buttons own the state, see MSG_MODE_CHANGED
+        connect(action, &QAction::triggered, mModeToolButtons[entry.mode], [this, entry]() {
+            mModeToolButtons[entry.mode]->setChecked(true);
+        });
+        mModeActions[entry.mode] = action;
+    }
+    mModeActions[MODE_IDLE]->setChecked(true);
+    menuWorkflow->addSeparator();
+    add(menuWorkflow, tr("Next step"), keys(QKeySequence(Qt::Key_Tab)), this, SLOT(onSelectNextMode()));
+    add(menuWorkflow, tr("Previous step"), keys(QKeySequence(Qt::SHIFT | Qt::Key_Tab)), this, SLOT(onSelectPreviousMode()));
+    menuWorkflow->addSeparator();
+    add(menuWorkflow, tr("Start or stop the calculation"), keys(QKeySequence(Qt::CTRL | Qt::Key_Return)),
+        this, SLOT(onToggleCalculation()),
+        tr("Switch to step 2 and start the calculation of the tuning curve, or stop a running one"));
+
+    // -------------------------------- Key --------------------------------
+    QMenu *menuKey = ui->menuBar->addMenu(tr("&Key"));
+    add(menuKey, tr("Previous key"), keys(QKeySequence(Qt::Key_Left)), mKeyboardGraphicsView, SLOT(selectPrevious()));
+    add(menuKey, tr("Next key"), keys(QKeySequence(Qt::Key_Right)), mKeyboardGraphicsView, SLOT(selectNext()));
+    add(menuKey, tr("Lowest key"), keys(QKeySequence(Qt::Key_Home)), mKeyboardGraphicsView, SLOT(selectFirst()));
+    add(menuKey, tr("Highest key"), keys(QKeySequence(Qt::Key_End)), mKeyboardGraphicsView, SLOT(selectLast()));
+    menuKey->addSeparator();
+    add(menuKey, tr("Next key that is not recorded"), keys(QKeySequence(Qt::Key_N)),
+        mKeyboardGraphicsView, SLOT(selectNextUnrecorded()));
+    add(menuKey, tr("Previous key that is not recorded"), keys(QKeySequence(Qt::SHIFT | Qt::Key_N)),
+        mKeyboardGraphicsView, SLOT(selectPreviousUnrecorded()));
+    menuKey->addSeparator();
+    add(menuKey, tr("Lock or unlock the selected key"), keys(QKeySequence(Qt::Key_Return), QKeySequence(Qt::Key_Enter)),
+        this, SLOT(onConfirm()),
+        tr("Lock the selected key so that only this key is recorded. In step 2 the Return key starts the calculation."));
+    add(menuKey, tr("Deselect"), keys(QKeySequence(Qt::Key_Escape)), mKeyboardGraphicsView, SLOT(deselectKey()));
+
+    // -------------------------------- View --------------------------------
+    QMenu *menuView = ui->menuBar->addMenu(tr("&View"));
+    add(menuView, tr("Switch tuning indicator"), keys(QKeySequence(Qt::Key_Space)),
+        this, SLOT(onToggleTuningIndictator()));
+    mActionGraphs = add(menuView, tr("Graphs"), keys(QKeySequence(Qt::CTRL | Qt::Key_G)), this, SLOT(onOpenPlots()),
+                        tr("Show inharmonicity, recorded and calculated pitches as graphs"));
+    menuView->addSeparator();
+    mActionShowGuide = add(menuView, tr("Show guide"), keys(QKeySequence(Qt::Key_H)), nullptr, nullptr,
+                           tr("Show or hide the line that tells what to do next"));
+    mActionShowGuide->setCheckable(true);
+    mActionShowGuide->setChecked(true);
+    connect(mActionShowGuide, SIGNAL(toggled(bool)), this, SLOT(onShowGuide(bool)));
+    add(menuView, tr("Full screen"), keys(QKeySequence(Qt::Key_F), QKeySequence(Qt::Key_F11), QKeySequence::FullScreen),
+        this, SLOT(onToggleFullscreen()));
+
+    // -------------------------------- Audio --------------------------------
+    QMenu *menuAudio = ui->menuBar->addMenu(tr("&Audio"));
+    menuAudio->addAction(mVolumeControlGroup->muteMicroAction());
+    if (mVolumeControlGroup->muteSpeakerAction()) {
+        menuAudio->addAction(mVolumeControlGroup->muteSpeakerAction());
+    }
+    menuAudio->addSeparator();
+    menuAudio->addAction(mVolumeControlGroup->recalibrateAction());
+
+    // -------------------------------- Tools --------------------------------
+    QMenu *menuTools = ui->menuBar->addMenu(tr("&Tools"));
+    mActionEditPianoDataSheet = add(menuTools, tr("&Edit piano data sheet"), keys(QKeySequence(Qt::Key_F9), QKeySequence(Qt::CTRL | Qt::Key_I)),
+                                    this, SLOT(onEditPianoDataSheet()),
+                                    tr("Name, concert pitch and number of keys of this piano"));
+    mActionEditPianoDataSheet->setIconText(tr("Piano data"));
+    QAction *actionClear = add(menuTools, tr("&Clear pitch markers"), keys(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Backspace)),
+                               this, SLOT(onResetRecording()),
+                               tr("Forget the tuned pitches of all keys"));
+    menuTools->addSeparator();
+    mActionOptions = add(menuTools, tr("&Options"), keys(QKeySequence::Preferences), this, SLOT(onOptions()),
+                         tr("Audio devices, MIDI, language and tuning settings"));
+
+    // -------------------------------- Help --------------------------------
+    QMenu *menuHelp = mMenuHelp = ui->menuBar->addMenu(tr("&Help"));
+    mActionTutorial = add(menuHelp, tr("Tutorial"), keys(QKeySequence::HelpContents), this, SLOT(onTutorial()),
+                          tr("Read how to tune a piano with this program"));
+    QAction *actionManual = add(menuHelp, tr("Manual"), none, this, SLOT(onManual()));
+    mActionShortcuts = add(menuHelp, tr("Keyboard shortcuts"), keys(QKeySequence(Qt::Key_Question), QKeySequence(Qt::CTRL | Qt::Key_Slash)),
+                           this, SLOT(onShortcuts()), tr("Show all keyboard shortcuts"));
+    mActionShortcuts->setIconText(tr("Shortcuts"));
+    menuHelp->addSeparator();
+    QAction *actionAbout = add(menuHelp, tr("About"), none, this, SLOT(onAbout()));
+    QAction *actionViewLog = add(menuHelp, tr("View log"), keys(QKeySequence(Qt::CTRL | Qt::Key_L)), this, SLOT(onViewLog()));
+
+#if EPT_WHATS_THIS_ENABLED
+    menuHelp->addSeparator();
+    QAction *whatsThisAction = QWhatsThis::createAction(this);
+    whatsThisAction->setIcon(QIcon());
+    menuHelp->addAction(whatsThisAction);
+#endif  // EPT_WHATS_THIS_ENABLED
+
+    // main menu icons
+#if CONFIG_MENU_ICONS
+    actionNew->setIcon(iconFromTheme("document-new"));
+    mActionOpen->setIcon(iconFromTheme("document-open"));
+    mActionSave->setIcon(iconFromTheme("document-save"));
+    actionSaveAs->setIcon(iconFromTheme("document-save-as"));
+    actionExit->setIcon(iconFromTheme("application-exit"));
+    mActionEditPianoDataSheet->setIcon(iconFromTheme("edit-piano-sheet"));
+    actionClear->setIcon(iconFromTheme("edit-clear"));
+    mActionOptions->setIcon(iconFromTheme("preferences-system"));
+    mActionTutorial->setIcon(iconFromTheme("help-contents"));
+    actionViewLog->setIcon(iconFromTheme("accessories-text-editor"));
+    actionAbout->setIcon(iconFromTheme("help-about"));
+#else
+    Q_UNUSED(actionNew); Q_UNUSED(actionSaveAs); Q_UNUSED(actionExit);
+    Q_UNUSED(actionClear); Q_UNUSED(actionViewLog); Q_UNUSED(actionAbout);
+#endif
+    Q_UNUSED(actionManual);
+
+    // Shortcuts must also work while the menu bar is hidden or not in use.
+    for (QAction *menuAction : ui->menuBar->actions()) {
+        if (menuAction->menu()) {
+            addActions(menuAction->menu()->actions());
+        }
+    }
+
+    // the most used tools as buttons on the right of the head
+    auto addHeaderButton = [this](QAction *action) {
+        QToolButton *button = new QToolButton(this);
+        button->setObjectName("headerButton");
+        button->setDefaultAction(action);
+        button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        button->setFocusPolicy(Qt::NoFocus);
+        button->setCursor(Qt::PointingHandCursor);
+        ui->headerLayout->addWidget(button);
+        return button;
+    };
+    addHeaderButton(mActionOpen);
+    addHeaderButton(mActionSave);
+    addHeaderButton(mActionEditPianoDataSheet);
+    addHeaderButton(mActionGraphs);
+    addHeaderButton(mActionOptions);
+    addHeaderButton(mActionTutorial);
+    addHeaderButton(mActionShortcuts);
 }
 
 MainWindow::~MainWindow()
@@ -326,7 +453,7 @@ void MainWindow::init(Core *core) {
 
     // hide some elements
     if (DisplaySizeDefines::getSingleton()->getGraphDisplayMode() == GDM_ONE_VISIBLE) {
-        ui->fourierSpectrumGraphics->setVisible(false);          // only visible during recording
+        ui->spectrumPanel->setVisible(false);          // only visible during recording
 
         // hide status bar
         statusBar()->setHidden(true);
@@ -367,6 +494,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
             sizes.push_back(QVariant(s));
         }
         settings.setValue("splitterSizes/graphSplitter", sizes);
+        settings.setValue("mainwindow/showGuide", mActionShowGuide->isChecked());
 #endif
 
         event->accept();
@@ -397,14 +525,21 @@ void MainWindow::handleMessage(MessagePtr m) {
             LogW("MessagePojectFile::Type Not implemented");
             break;
         }
+        updateProgress();
 
         break;
     }
     case Message::MSG_MODE_CHANGED: {
         auto mmc(std::static_pointer_cast<MessageModeChanged>(m));
 
-        // check the correct tool button
+        // check the correct step button and menu entry
         mModeToolButtons[mmc->getMode()]->setChecked(true);
+        mModeActions[mmc->getMode()]->setChecked(true);
+        mRecorderState = RS_WAITING;
+        mInvalidRecordings = 0;
+        updateRecorderStatus();
+        updateGraphCaptions();
+        updateProgress();
 
         emit modeChanged(mmc->getMode());
 
@@ -429,12 +564,12 @@ void MainWindow::handleMessage(MessagePtr m) {
             // hide first for correct sizing
             mCalculationProgressGroup->setVisible(true);
             if (DisplaySizeDefines::getSingleton()->getGraphDisplayMode() == GDM_ONE_VISIBLE) {
-                ui->fourierSpectrumGraphics->setVisible(false);
+                ui->spectrumPanel->setVisible(false);
             }
         } else {
             // hide first for correct sizing
             if (DisplaySizeDefines::getSingleton()->getGraphDisplayMode() != GDM_ONE_VISIBLE) {
-                ui->fourierSpectrumGraphics->setVisible(true);
+                ui->spectrumPanel->setVisible(true);
             }
         }
 
@@ -470,22 +605,34 @@ void MainWindow::handleMessage(MessagePtr m) {
         updateFrequency(mKeyboardGraphicsView->getSelectedKey());
         break;
     }
+    case Message::MSG_KEY_DATA_CHANGED:
+    case Message::MSG_CLEAR_RECORDING:
+        updateProgress();
+        break;
     case Message::MSG_RECORDING_STARTED:
+        mRecorderState = RS_RECORDING;
+        updateRecorderStatus();
         statusBar()->showMessage(tr("Recording keystroke"));
         if (DisplaySizeDefines::getSingleton()->getGraphDisplayMode() == GDM_ONE_VISIBLE) {
-            ui->tuningCurveGraphicsView->setVisible(false);
-            ui->fourierSpectrumGraphics->setVisible(true);
+            ui->tuningCurvePanel->setVisible(false);
+            ui->spectrumPanel->setVisible(true);
         }
         mSignalAnalyzerGroup->setFrequency("-");
         break;
     case Message::MSG_SIGNAL_ANALYSIS: {
         auto msa(std::static_pointer_cast<MessageSignalAnalysis>(m));
         if (msa->status() == MessageSignalAnalysis::Status::STARTED) {
+            mRecorderState = RS_ANALYSING;
+            updateRecorderStatus();
             statusBar()->showMessage(tr("Signal analysis started"));
         } else {
+            mRecorderState = RS_WAITING;
+            updateRecorderStatus();
+            mInvalidRecordings = (msa->result() == MessageSignalAnalysis::Result::INVALID) ? msa->invalidAttempts() : 0;
+            updateGuide();
             if (DisplaySizeDefines::getSingleton()->getGraphDisplayMode() == GDM_ONE_VISIBLE) {
-                ui->fourierSpectrumGraphics->setVisible(false);
-                ui->tuningCurveGraphicsView->setVisible(true);
+                ui->spectrumPanel->setVisible(false);
+                ui->tuningCurvePanel->setVisible(true);
             }
             switch (msa->result()) {
             case MessageSignalAnalysis::Result::SUCCESSFULL:
@@ -507,6 +654,7 @@ void MainWindow::handleMessage(MessagePtr m) {
         auto mksc(std::static_pointer_cast<MessageKeySelectionChanged>(m));
         updateNoteName(mksc->getKeyNumber());
         updateFrequency(mksc->getKey());
+        updateGuide();
         break;}
     case Message::MSG_RECORDER_ENERGY_CHANGED: {
         auto mrec(std::static_pointer_cast<MessageRecorderEnergyChanged>(m));
@@ -520,6 +668,7 @@ void MainWindow::handleMessage(MessagePtr m) {
         auto message(std::static_pointer_cast<MessageFinalKey>(m));
         auto keyptr = message->getFinalKey(); // get shared pointer to the new key
         updateFrequency(keyptr.get());
+        updateProgress();
         break;
     }
     case Message::MSG_CALCULATION_PROGRESS: {
@@ -527,12 +676,18 @@ void MainWindow::handleMessage(MessagePtr m) {
         switch (mcp->getCalculationType()) {
         case MessageCaluclationProgress::CALCULATION_FAILED:
             statusBar()->showMessage(tr("Calculation failed"));
+            mCalculationRunning = false;
+            updateProgress();
             break;
         case MessageCaluclationProgress::CALCULATION_ENDED:
             statusBar()->showMessage(tr("Calculation ended"));
+            mCalculationRunning = false;
+            updateProgress();
             break;
         case MessageCaluclationProgress::CALCULATION_STARTED:
             statusBar()->showMessage(tr("Calculation started"));
+            mCalculationRunning = true;
+            updateProgress();
             break;
         default:
             break;
@@ -549,6 +704,10 @@ void MainWindow::changesInFileUpdated(bool) {
 }
 
 void MainWindow::updateNoteName(int key) {
+    if (key < 0) {
+        mSignalAnalyzerGroup->setKey("-");
+        return;
+    }
     QString text(QString::fromStdString(mCore->getPianoManager()->getPiano().getKeyboard().getNoteName(key)));
     // add super script to #
     text.replace("#", "<sup>#</sup>");
@@ -564,7 +723,8 @@ void MainWindow::updateFrequency(const Key *key) {
         if (mCurrentMode == MODE_TUNING) {
             frequency = key->getTunedFrequency();
         }
-        mSignalAnalyzerGroup->setFrequency(QString("%1").arg(frequency, 0, 'f', 1));
+        // a key without a measurement has no frequency to show
+        mSignalAnalyzerGroup->setFrequency(frequency > 0 ? QString("%1").arg(frequency, 0, 'f', 1) : QString("-"));
     }
 }
 
@@ -730,7 +890,10 @@ void MainWindow::onTutorial() {
 
     // replace media content
     text.replace(QRegExp("SRC=\"([^\"]*)\""), "SRC=\":/tutorial/\\1\"");
+    edit->document()->setDefaultStyleSheet("a { color: #1a5fb4; }");
     edit->setText(text);
+    // The tutorial is written in black on white, show it on paper.
+    edit->setStyleSheet("QTextBrowser { background: #f4f1ea; color: #111111; }");
     edit->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
 
     QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Close);
@@ -852,4 +1015,208 @@ void MainWindow::onMidiInputDeviceCreated(const QMidiInput *input) {
 
 void MainWindow::onMidiMessageReceived(const QMidiMessage &message) {
     mCore->getMidiInterface()->receiveMessage(message.byte0(), message.byte1(), message.byte2(), message.timestamp());
+}
+
+//-----------------------------------------------------------------------------
+//                 Progress of the workflow and the guide
+//-----------------------------------------------------------------------------
+
+void MainWindow::updateProgress() {
+    if (!mCore || !mModeToolButtons[MODE_IDLE]) {return;}
+
+    Piano &piano = mCore->getPianoManager()->getPiano();
+    const double concertPitch = piano.getConcertPitch();
+
+    mNumberOfKeys = piano.getKeyboard().getNumberOfKeys();
+    mRecordedKeys = 0;
+    mComputedKeys = 0;
+    mKeysInTune = 0;
+    for (const Key &key : piano.getKeyboard().getKeys()) {
+        if (key.isRecorded()) {++mRecordedKeys;}
+        if (key.getComputedFrequency() > 0) {
+            ++mComputedKeys;
+            // same measure as the tuning curve: deviation from the target in cents
+            const double target = key.getComputedFrequency() * concertPitch / 440.0;
+            if (key.getTunedFrequency() > 0 && target > 0) {
+                const double cents = 1200.0 * std::log2(key.getTunedFrequency() / target);
+                if (std::fabs(cents) <= 3.0) {++mKeysInTune;}
+            }
+        }
+    }
+
+    const bool allRecorded = mNumberOfKeys > 0 && mRecordedKeys == mNumberOfKeys;
+    const bool allComputed = mNumberOfKeys > 0 && mComputedKeys == mNumberOfKeys;
+
+    mModeToolButtons[MODE_RECORDING]->setSubtitle(tr("%1 of %2 recorded").arg(mRecordedKeys).arg(mNumberOfKeys));
+    mModeToolButtons[MODE_RECORDING]->setDone(allRecorded);
+
+    QString calculation;
+    if (mCalculationRunning) {calculation = tr("Calculating");}
+    else if (allComputed) {calculation = tr("Curve ready");}
+    else if (mComputedKeys > 0) {calculation = tr("Needs recalculation");}
+    else {calculation = tr("Not calculated yet");}
+    mModeToolButtons[MODE_CALCULATION]->setSubtitle(calculation);
+    mModeToolButtons[MODE_CALCULATION]->setDone(allComputed && !mCalculationRunning);
+
+    mModeToolButtons[MODE_TUNING]->setSubtitle(tr("%1 of %2 in tune").arg(mKeysInTune).arg(mNumberOfKeys));
+    mModeToolButtons[MODE_TUNING]->setDone(allComputed && mKeysInTune == mNumberOfKeys);
+
+    mModeToolButtons[MODE_IDLE]->setSubtitle(mCurrentMode == MODE_IDLE ? tr("Not listening") : tr("Pause"));
+
+    if (mStatusPitchLabel) {
+        mStatusPitchLabel->setText(tr("A4 = %1 Hz").arg(concertPitch, 0, 'f', 1));
+    }
+
+    updateGuide();
+}
+
+void MainWindow::updateGuide() {
+    if (!mModeToolButtons[MODE_IDLE]) {return;}
+
+    using Theme::keyCap;
+    const bool allRecorded = mNumberOfKeys > 0 && mRecordedKeys == mNumberOfKeys;
+    const bool allComputed = mNumberOfKeys > 0 && mComputedKeys == mNumberOfKeys;
+    const int selected = mKeyboardGraphicsView ? mKeyboardGraphicsView->getSelectedKeyIndex() : -1;
+    const bool locked = selected >= 0 && mKeyboardGraphicsView->getSelectedKeyState() == piano::STATE_FORCED;
+    QString selectedName;
+    if (selected >= 0 && mCore) {
+        selectedName = QString::fromStdString(mCore->getPianoManager()->getPiano().getKeyboard().getNoteName(selected));
+    }
+
+    QString text;
+    switch (mCurrentMode) {
+    case MODE_IDLE:
+        if (mRecordedKeys == 0) {
+            text = tr("Welcome. Tuning takes three steps: record every key, calculate the tuning curve, then tune. "
+                      "Press %1 to start recording.").arg(keyCap("1"));
+        } else if (!allRecorded) {
+            text = tr("%1 keys still have to be recorded. Press %2 to continue recording.")
+                    .arg(mNumberOfKeys - mRecordedKeys).arg(keyCap("1"));
+        } else if (!allComputed) {
+            text = tr("All keys are recorded. Press %1 to calculate the tuning curve.").arg(keyCap("2"));
+        } else {
+            text = tr("The tuning curve is ready. Press %1 to tune the piano.").arg(keyCap("3"));
+        }
+        break;
+    case MODE_RECORDING:
+        if (locked) {
+            text = tr("Locked on %1: the next keystroke is recorded as this key, whatever the tuner hears. "
+                      "Press %2 to unlock.").arg("<b>" + selectedName + "</b>", keyCap("Return"));
+        } else if (mInvalidRecordings >= 2) {
+            text = tr("The tuner could not recognise the last keystrokes. Select the key with the arrow keys or the mouse "
+                      "and press %1 to lock it, then play it again.").arg(keyCap("Return"));
+        } else if (allRecorded) {
+            text = tr("All keys are recorded. Press %1 to calculate the tuning curve, or play a key again to replace its recording.")
+                    .arg(keyCap("2"));
+        } else {
+            text = tr("Play one key at a time, firmly, and let it ring until the red dot disappears. "
+                      "The tuner recognises the key by itself. Press %1 to jump to the next missing key.").arg(keyCap("N"));
+        }
+        break;
+    case MODE_CALCULATION:
+        if (mCalculationRunning) {
+            text = tr("Calculating the tuning curve. Press %1 to stop.").arg(keyCap("Return"));
+        } else if (allComputed) {
+            text = tr("The tuning curve is ready. Press %1 to tune the piano. Drag the green curve up or down to adjust single keys by hand.")
+                    .arg(keyCap("3"));
+        } else if (!allRecorded) {
+            text = tr("%1 keys are not recorded yet. Record them first with %2, the calculation needs every key.")
+                    .arg(mNumberOfKeys - mRecordedKeys).arg(keyCap("1"));
+        } else {
+            text = tr("Press %1 to calculate the tuning curve from your recordings.").arg(keyCap("Return"));
+        }
+        break;
+    case MODE_TUNING:
+        if (mComputedKeys == 0) {
+            text = tr("There is no tuning curve yet. Calculate it first with %1.").arg(keyCap("2"));
+        } else {
+            text = tr("Play a key and turn its tuning pin until the marker rests in the middle and turns green. "
+                      "Use %1 %2 to choose a key yourself, %3 switches between spectrum and stroboscope.")
+                    .arg(keyCap(QString(QChar(0x2190))), keyCap(QString(QChar(0x2192))), keyCap("Space"));
+        }
+        break;
+    default:
+        break;
+    }
+
+    if (ui->guideText->text() != text) {
+        ui->guideText->setText(text);
+    }
+}
+
+void MainWindow::updateGraphCaptions() {
+    // a coloured line as used in the graph, followed by its meaning
+    auto legend = [](const QColor &color, const QString &name) {
+        return QString("&nbsp;&nbsp;&nbsp;<span style=\"color:%1;\">%2</span>&nbsp;%3")
+                .arg(color.name(), QString(QChar(0x25AC)), name);
+    };
+
+    QString curve;
+    switch (mCurrentMode) {
+    case MODE_RECORDING:
+        curve = tr("<b>Pitch of each key</b>, relative to equal temperament, 10 cents per line")
+                + legend(Theme::info(), tr("recorded pitch"))
+                + legend(Theme::gridStrong(), tr("inharmonicity"));
+        break;
+    case MODE_CALCULATION:
+        curve = tr("<b>Tuning curve</b>, relative to equal temperament, 10 cents per line")
+                + legend(Theme::good(), tr("calculated target (drag to adjust)"))
+                + legend(Theme::gridStrong(), tr("recorded pitch"));
+        break;
+    case MODE_TUNING:
+        curve = tr("<b>Distance to the target</b> of each key, the green band is in tune")
+                + legend(Theme::bad(), tr("current pitch"))
+                + legend(QColor(0xe0, 0x7c, 0xf0), tr("overpull"));
+        break;
+    default:
+        curve = tr("<b>Pitch of each key</b>, relative to equal temperament, 10 cents per line")
+                + legend(Theme::info(), tr("recorded pitch"))
+                + legend(Theme::bad(), tr("tuned pitch"));
+        break;
+    }
+    ui->tuningCurveCaption->setText(curve);
+
+    ui->spectrumCaption->setText(tr("<b>Spectrum</b> of the last keystroke, each key of the piano is one column")
+                                 + legend(Theme::bad(), tr("spectrum"))
+                                 + legend(Theme::info(), tr("partials found")));
+}
+
+void MainWindow::updateRecorderStatus() {
+    if (!mSignalAnalyzerGroup) {return;}
+    const bool listening = mCurrentMode == MODE_RECORDING || mCurrentMode == MODE_TUNING;
+    if (!listening) {
+        mSignalAnalyzerGroup->setStatus(tr("Paused"));
+        return;
+    }
+    switch (mRecorderState) {
+    case RS_RECORDING: mSignalAnalyzerGroup->setStatus(tr("Recording")); break;
+    case RS_ANALYSING: mSignalAnalyzerGroup->setStatus(tr("Analysing")); break;
+    default:           mSignalAnalyzerGroup->setStatus(tr("Listening")); break;
+    }
+}
+
+void MainWindow::onShortcuts() {
+    ShortcutsDialog dialog(ui->menuBar, this);
+    dialog.exec();
+}
+
+void MainWindow::onShowGuide(bool show) {
+    ui->guideBar->setVisible(show);
+}
+
+void MainWindow::onConfirm() {
+    if (mCurrentMode == MODE_CALCULATION) {
+        if (mCalculationProgressGroup) {mCalculationProgressGroup->startCancelPressed();}
+    } else {
+        mKeyboardGraphicsView->toggleForceSelected();
+    }
+}
+
+void MainWindow::onToggleCalculation() {
+    if (mCurrentMode != MODE_CALCULATION) {
+        mModeToolButtons[MODE_CALCULATION]->setChecked(true);
+    }
+    if (mCurrentMode == MODE_CALCULATION && mCalculationProgressGroup) {
+        mCalculationProgressGroup->startCancelPressed();
+    }
 }

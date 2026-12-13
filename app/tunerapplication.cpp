@@ -38,6 +38,7 @@
 #include "implementations/platformtools.h"
 #include "implementations/projectmanagerforqt.h"
 #include "implementations/settingsforqt.h"
+#include "devtools/uisnapshot.h"
 
 TunerApplication *TunerApplication::mSingleton(nullptr);
 
@@ -155,6 +156,10 @@ void TunerApplication::start() {
     startCore();
 
     mMainWindow->start();
+
+    if (UiSnapshot::isRequested()) {
+        new UiSnapshot(mMainWindow.get());
+    }
 
     QObject::connect(this, SIGNAL(applicationStateChanged(Qt::ApplicationState)),
                      this, SLOT(onApplicationStateChanged(Qt::ApplicationState)));

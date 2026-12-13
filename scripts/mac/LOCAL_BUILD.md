@@ -58,3 +58,12 @@ mark its initial empty piano as modified and ask whether to save on exit.
 The first terminal launch inside Codex's restricted execution environment failed
 to reach desktop services. Launching through the Mac desktop session succeeded.
 Use Finder or `open` from a normal Terminal session.
+
+## Second build and interface pictures
+
+`BUILD_NAME=build-modern bash scripts/mac/build-local-arm64.sh` builds into
+another folder beside the checkout, so a copy of the app that is in use stays
+untouched. `bash scripts/mac/snapshot-ui.sh <folder> [piano file]` saves
+pictures of every mode and dialog of a build without showing a window. It uses
+its own settings profile, works on a copy of the piano file and does not open
+the microphone.

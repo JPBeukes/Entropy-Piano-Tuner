@@ -23,6 +23,7 @@
 #include "../core/drawers/drawerbase.h"
 #include "../core/system/eptexception.h"
 #include "../core/math/mathtools.h"
+#include "theme.h"
 
 //-----------------------------------------------------------------------------
 //                              Constructor
@@ -211,57 +212,59 @@ GraphicsItem* GraphicsViewAdapterForQt::drawFilledRect(double x, double y, doubl
 QPen GraphicsViewAdapterForQt::getPen(PenType penType, bool cosmetic) const {
     QPen pen;
 
+    // The names of the pens date from the light colour scheme. They are mapped
+    // to colours of equal meaning and contrast on the dark background.
     switch (penType) {
     case PEN_THIN_BLACK:
-        pen = QPen(QBrush(Qt::black), 1);
+        pen = QPen(QBrush(Theme::text()), 1);
         break;
     case PEN_MEDIUM_BLACK:
-        pen = QPen(QBrush(Qt::black), 2);
+        pen = QPen(QBrush(Theme::text()), 2);
         break;
     case PEN_THIN_VERY_LIGHT_GRAY:
-        pen = QPen(QBrush(QColor(220,220,220)), 1);
+        pen = QPen(QBrush(Theme::gridFaint()), 1);
         break;
     case PEN_THIN_LIGHT_GRAY:
-        pen = QPen(QBrush(Qt::lightGray), 1);
+        pen = QPen(QBrush(Theme::gridStrong().darker(130)), 1);
         break;
     case PEN_MEDIUM_LIGHT_GRAY:
-        pen = QPen(QBrush(Qt::lightGray), 2);
+        pen = QPen(QBrush(Theme::gridStrong().darker(130)), 2);
         break;
     case PEN_THIN_DARK_GRAY:
-        pen = QPen(QBrush(Qt::darkGray), 1);
+        pen = QPen(QBrush(Theme::grid()), 1);
         break;
     case PEN_MEDIUM_DARK_GRAY:
-        pen = QPen(QBrush(Qt::darkGray), 2);
+        pen = QPen(QBrush(Theme::gridStrong()), 2);
         break;
     case PEN_MEDIUM_GRAY:
-        pen = QPen(QBrush(Qt::gray), 2);
+        pen = QPen(QBrush(Theme::textMuted()), 2);
         break;
     case PEN_MEDIUM_DARK_GREEN:
-        pen = QPen(QBrush(Qt::darkGreen), 2);
+        pen = QPen(QBrush(Theme::good()), 2);
         break;
     case PEN_THIN_CYAN:
-        pen = QPen(QBrush(Qt::cyan), 1);
+        pen = QPen(QBrush(QColor(0x4f, 0xd6, 0xe0)), 1);
         break;
     case PEN_MEDIUM_CYAN:
-        pen = QPen(QBrush(Qt::cyan), 2);
+        pen = QPen(QBrush(QColor(0x4f, 0xd6, 0xe0)), 2);
         break;
     case PEN_MEDIUM_ORANGE:
-        pen = QPen(QBrush(QColor(0xff,0x66,0)), 2);
+        pen = QPen(QBrush(Theme::warn()), 2);
         break;
     case PEN_MEDIUM_MAGENTA:
-        pen = QPen(QBrush(QColor(0xff,0,0xff)), 2);
+        pen = QPen(QBrush(QColor(0xe0, 0x7c, 0xf0)), 2);
         break;
     case PEN_THIN_MAGENTA:
-        pen = QPen(QBrush(QColor(0xff,0,0xff)), 1);
+        pen = QPen(QBrush(QColor(0xe0, 0x7c, 0xf0)), 1);
         break;
     case PEN_THIN_RED:
-        pen = QPen(QBrush(Qt::red), 1);
+        pen = QPen(QBrush(Theme::bad()), 1);
         break;
     case PEN_MEDIUM_RED:
-        pen = QPen(QBrush(Qt::red), 2);
+        pen = QPen(QBrush(Theme::bad()), 2);
         break;
     case PEN_THIN_BLUE:
-        pen = QPen(QBrush(Qt::blue), 1);
+        pen = QPen(QBrush(Theme::info()), 1.5);
         break;
     case PEN_THIN_TRANSPARENT:
         pen = QPen(QBrush(Qt::transparent), 1);
@@ -281,18 +284,26 @@ QBrush GraphicsViewAdapterForQt::getFill(FillTypes fill) const {
     switch (fill) {
     case FILL_TRANSPARENT:
         return QBrush(Qt::transparent);
-    case FILL_LIGHT_GRAY:
-        return QBrush(Qt::lightGray);
+    case FILL_LIGHT_GRAY: {
+        // column of the selected key
+        QColor c(Theme::accent());
+        c.setAlpha(46);
+        return QBrush(c);
+    }
     case FILL_RED:
-        return QBrush(Qt::red);
+        return QBrush(Theme::bad());
     case FILL_ORANGE:
-        return QBrush(QColor(255,165,0));
+        return QBrush(Theme::warn());
     case FILL_GREEN:
-        return QBrush(Qt::green);
-    case FILL_LIGHT_GREEN:
-        return QBrush(QColor(200,255,200));
+        return QBrush(Theme::good());
+    case FILL_LIGHT_GREEN: {
+        // band of tolerated deviation
+        QColor c(Theme::good());
+        c.setAlpha(50);
+        return QBrush(c);
+    }
     case FILL_BLUE:
-        return QBrush(Qt::blue);
+        return QBrush(Theme::info());
     }
 
     return QBrush();

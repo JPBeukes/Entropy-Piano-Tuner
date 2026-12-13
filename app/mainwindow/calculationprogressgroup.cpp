@@ -113,6 +113,9 @@ CalculationProgressGroup::CalculationProgressGroup(Core *core, QWidget *parent)
     progressLayout->addWidget(mCalculationProgressBar = new MinSizeProgressBar);
     mCalculationProgressBar->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     progressLayout->addWidget(mStartCancelButton = new MinSizePushButton);
+    mStartCancelButton->setDefault(true);
+    mStartCancelButton->setFocusPolicy(Qt::NoFocus);
+    mStartCancelButton->setToolTip(tr("Start or stop the calculation (Return)"));
 
     // Add the push button
     QPushButton *showAlgorithmInfo = new MinSizePushButton(tr("Info"));
@@ -284,13 +287,13 @@ void CalculationProgressGroup::onCancelCalculation()
 
 void CalculationProgressGroup::onResetCalculation()
 {
-    if (DisplaySizeDefines::getSingleton()->isLEq(DS_XSMALL))
+    if (DisplaySizeDefines::getSingleton()->isGEq(DS_XSMALL))   // true on the smallest displays only
     {
         mStatusLabel->setText(QString());  // not enough space for the text
     }
     else
     {
-        mStatusLabel->setText(tr("Press the button to start the calculation"));
+        mStatusLabel->setText(tr("Press the button or the Return key to start the calculation"));
     }
 
     mCalculationProgressBar->setValue(0);

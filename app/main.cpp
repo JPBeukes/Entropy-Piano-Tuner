@@ -65,13 +65,18 @@
 #include "qtconfig.h"
 #include "runguard.h"
 #include "tunerapplication.h"
+#include "theme.h"
 
 int main(int argc, char *argv[])
 {
     // basic application properties (needed for settings)
     QCoreApplication::setOrganizationName("tp3");
     QCoreApplication::setOrganizationDomain(serverinfo::SERVER_DOMAIN.c_str());
-    QCoreApplication::setApplicationName("Entropy Piano Tuner");
+    // A profile (e.g. EPT_PROFILE=dev) gives a second copy of the program its
+    // own settings, files and instance lock, so it can run beside the normal one.
+    const QString profile = QString::fromLocal8Bit(qgetenv("EPT_PROFILE"));
+    QCoreApplication::setApplicationName(profile.isEmpty() ? QString("Entropy Piano Tuner")
+                                                           : QString("Entropy Piano Tuner (%1)").arg(profile));
 
     // =========================================================================================
     // Create application an initialize the basic components:
@@ -81,6 +86,9 @@ int main(int argc, char *argv[])
 
     // create our application object
     TunerApplication a(argc, argv);
+
+    // colours and look of all windows
+    Theme::apply(a);
 
     // setup platformtools
 
@@ -119,7 +127,7 @@ int main(int argc, char *argv[])
 
     // only single instance also on desktop (on mobile platforms this is handled already, winphone needs an "extra sausage")
 #if defined(Q_OS_DESKTOP) && !defined(Q_OS_WINPHONE)
-    RunGuard guard("entropypianotuner_runguard");
+    RunGuard guard("entropypianotuner_runguard" + profile);
     if ( !guard.tryToRun() ) {
         // a QApplication is required for showing message boxes
         QMessageBox::warning(nullptr, a.tr("Application can not be started"), a.tr("The Entropy Piano Tuner could not be started because another instance is already running."));
@@ -145,7 +153,9 @@ int main(int argc, char *argv[])
         // increase run count
         SettingsForQt::getSingleton().increaseApplicationRuns();
 
-        a.playStartupSound();
+        if (qEnvironmentVariableIsEmpty("EPT_NO_STARTUP_SOUND")) {
+            a.playStartupSound();
+        }
 
         // init all components
         a.init();

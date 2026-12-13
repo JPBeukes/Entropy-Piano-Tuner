@@ -6,17 +6,18 @@ import sys
 
 work = Path(sys.argv[1]).resolve()
 qt = Path(sys.argv[2]).resolve()
-contents = work / 'build-arm64/bin/entropypianotuner.app/Contents'
+build = work / (sys.argv[3] if len(sys.argv) > 3 else 'build-arm64')
+contents = build / 'bin/entropypianotuner.app/Contents'
 frameworks = contents / 'Frameworks'
 midi_plugins = contents / 'PlugIns/midi'
 frameworks.mkdir(parents=True, exist_ok=True)
 midi_plugins.mkdir(parents=True, exist_ok=True)
 for source in (
-    work / 'build-arm64/thirdparty/qwt-lib/qwt.framework',
+    build / 'thirdparty/qwt-lib/qwt.framework',
     work / 'build-qtmidi/lib/QtMidi.framework',
 ):
     subprocess.run(['ditto', str(source), str(frameworks / source.name)], check=True)
-shutil.copy2(work / 'build-arm64/thirdparty/fftw3/libfftw3.1.dylib', frameworks)
+shutil.copy2(build / 'thirdparty/fftw3/libfftw3.1.dylib', frameworks)
 shutil.copy2(work / 'build-qtmidi/plugins/midi/libqtpg_midi.dylib', midi_plugins)
 shutil.copy2(work / 'Entropy-Piano-Tuner/app/platforms/osx/Info.plist', contents)
 replacements = {
@@ -32,7 +33,7 @@ for binary in (contents / 'MacOS/entropypianotuner', midi_plugins / 'libqtpg_mid
             new = '@executable_path/../Frameworks/QtMidi.framework/Versions/5/QtMidi'
         if new and old != new:
             subprocess.run(['install_name_tool', '-change', old, new, str(binary)], check=True)
-with (work / 'build-arm64/deploy.log').open('w') as log:
+with (build / 'deploy.log').open('w') as log:
     subprocess.run([str(qt / 'bin/macdeployqt'), str(contents.parent), '-always-overwrite'],
                    stdout=log, stderr=subprocess.STDOUT, check=True)
 # macdeployqt does not traverse frameworks copied into the bundle beforehand.

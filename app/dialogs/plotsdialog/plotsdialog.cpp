@@ -18,6 +18,7 @@
  *****************************************************************************/
 
 #include "plotsdialog.h"
+#include "theme.h"
 #include <cmath>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -113,15 +114,15 @@ PlotsDialog::PlotsDialog(const Piano &piano, QWidget *parent) :
         toolBar->addSeparator();
     }
     if (DisplaySizeDefines::getSingleton()->abbrevPlotLabels()) {
-        makeToolButton(Qt::darkGreen, tr("Inh."), CURVE_INHARMONICITY);
-        makeToolButton(Qt::red, tr("Rec."), CURVE_RECORDED);
-        makeToolButton(Qt::blue, tr("Comp."), CURVE_COMPUTED);
-        makeToolButton(Qt::green, tr("Tun."), CURVE_TUNED);
+        makeToolButton(Theme::accent(), tr("Inh."), CURVE_INHARMONICITY);
+        makeToolButton(Theme::info(), tr("Rec."), CURVE_RECORDED);
+        makeToolButton(Theme::good(), tr("Comp."), CURVE_COMPUTED);
+        makeToolButton(Theme::bad(), tr("Tun."), CURVE_TUNED);
     } else {
-        makeToolButton(Qt::darkGreen, tr("Inharmonicity"), CURVE_INHARMONICITY);
-        makeToolButton(Qt::red, tr("Recorded"), CURVE_RECORDED);
-        makeToolButton(Qt::blue, tr("Computed"), CURVE_COMPUTED);
-        makeToolButton(Qt::green, tr("Tuned"), CURVE_TUNED);
+        makeToolButton(Theme::accent(), tr("Inharmonicity"), CURVE_INHARMONICITY);
+        makeToolButton(Theme::info(), tr("Recorded"), CURVE_RECORDED);
+        makeToolButton(Theme::good(), tr("Computed"), CURVE_COMPUTED);
+        makeToolButton(Theme::bad(), tr("Tuned"), CURVE_TUNED);
     }
 
     toolBar->addSeparator();
@@ -132,20 +133,20 @@ PlotsDialog::PlotsDialog(const Piano &piano, QWidget *parent) :
 
 
     mPlot = plot;
-    plot->setCanvasBackground( Qt::white );
+    plot->setCanvasBackground(Theme::surface());
     // plot->insertLegend( new QwtLegend() );
     plot->setAxisTitle(QwtPlot::xBottom, tr("Key index"));
     plot->resetView();
 
     QwtPlotGrid *grid = new QwtPlotGrid();
-    grid->setMinorPen(Qt::darkGray, 1);
-    grid->setMajorPen(Qt::black, 1);
+    grid->setMinorPen(Theme::gridFaint(), 1);
+    grid->setMajorPen(Theme::grid().lighter(130), 1);
     grid->enableXMin(true);
     grid->attach( plot );
     grid->setZ(-200);
 
     QwtPlotMarker *marker = new QwtPlotMarker;
-    marker->setLinePen(Qt::black, 2);
+    marker->setLinePen(Theme::gridStrong(), 2);
     marker->setLineStyle(QwtPlotMarker::HLine);
     marker->setYValue(0);
     marker->attach(plot);
@@ -224,7 +225,7 @@ void PlotsDialog::prepareCurve(Curves curve) {
 
     if (curve == CURVE_INHARMONICITY) {
         c->setStyle(QwtPlotCurve::NoCurve);
-        c->setSymbol(new QwtSymbol(QwtSymbol::HLine, QBrush(), QPen(Qt::darkGreen, 2), QSize(mPlot->currentTickDistanceInPixel(), 1)));
+        c->setSymbol(new QwtSymbol(QwtSymbol::HLine, QBrush(), QPen(Theme::accent(), 2), QSize(mPlot->currentTickDistanceInPixel(), 1)));
 
 
         QPolygonF points;
@@ -236,7 +237,7 @@ void PlotsDialog::prepareCurve(Curves curve) {
         c->setSamples( points );
     } else if (curve == CURVE_RECORDED) {
         c->setStyle(QwtPlotCurve::NoCurve);
-        c->setSymbol(new QwtSymbol(QwtSymbol::HLine, QBrush(), QPen(Qt::red, 2), QSize(mPlot->currentTickDistanceInPixel(), 1)));
+        c->setSymbol(new QwtSymbol(QwtSymbol::HLine, QBrush(), QPen(Theme::info(), 2), QSize(mPlot->currentTickDistanceInPixel(), 1)));
 
         int keyA4 = mPiano.getKeyboard().getKeyNumberOfA4();
         double fA4 = mPiano.getKey(keyA4).getRecordedFrequency();
@@ -248,7 +249,7 @@ void PlotsDialog::prepareCurve(Curves curve) {
         c->setSamples(points);
     } else if (curve == CURVE_COMPUTED) {
         c->setStyle(QwtPlotCurve::NoCurve);
-        c->setSymbol(new QwtSymbol(QwtSymbol::HLine, QBrush(), QPen(Qt::blue, 2), QSize(mPlot->currentTickDistanceInPixel(), 1)));
+        c->setSymbol(new QwtSymbol(QwtSymbol::HLine, QBrush(), QPen(Theme::good(), 2), QSize(mPlot->currentTickDistanceInPixel(), 1)));
 
         QPolygonF points;
         for (int i = 0; i < mKeyboard.getNumberOfKeys(); ++i) {
@@ -257,7 +258,7 @@ void PlotsDialog::prepareCurve(Curves curve) {
         c->setSamples(points);
     } else if (curve == CURVE_TUNED) {
         c->setStyle(QwtPlotCurve::NoCurve);
-        c->setSymbol(new QwtSymbol(QwtSymbol::HLine, QBrush(), QPen(Qt::green, 2), QSize(mPlot->currentTickDistanceInPixel(), 1)));
+        c->setSymbol(new QwtSymbol(QwtSymbol::HLine, QBrush(), QPen(Theme::bad(), 2), QSize(mPlot->currentTickDistanceInPixel(), 1)));
 
         QPolygonF points;
         for (int i = 0; i < mKeyboard.getNumberOfKeys(); ++i) {

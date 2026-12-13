@@ -66,6 +66,11 @@ void AudioRecorderForQt::exit() {
 
 void AudioRecorderForQt::start() {
     LogI("Start Qt audio input device")
+    if (!qEnvironmentVariableIsEmpty("EPT_NO_AUDIO_INPUT")) {
+        // developer switch: look at the interface without touching the microphone
+        LogI("Audio input disabled by EPT_NO_AUDIO_INPUT.");
+        return;
+    }
     if (not mAudioInput)
     {
         LogI("Audio input device was not created and thus cannot be started.");

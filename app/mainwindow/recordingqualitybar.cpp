@@ -22,13 +22,15 @@
 //=============================================================================
 
 #include "recordingqualitybar.h"
-#include <QStyleFactory>
+#include <QPainter>
+#include <QPainterPath>
 #include <QStylePainter>
 #include <QStyleOptionFocusRect>
 #include <iostream>
 #include <cmath>
 #include "../core/messages/messagefinalkey.h"
 #include "../core/messages/messagekeyselectionchanged.h"
+#include "theme.h"
 
 //-----------------------------------------------------------------------------
 //                               Constructor
@@ -43,7 +45,7 @@ RecordingQualityBar::RecordingQualityBar(QWidget *parent) :
 
     setRange(0, 10000);
 
-    setStyle(QStyleFactory::create("fusion"));
+    setToolTip(tr("Quality of the recording of the selected key. Aim for a similar quality on all keys."));
 
     setOrientation(Qt::Vertical);
     setTextDirection(BottomToTop);
@@ -59,14 +61,11 @@ RecordingQualityBar::RecordingQualityBar(QWidget *parent) :
 
 QSize RecordingQualityBar::minimumSizeHint() const {
     QFontMetrics fm(fontMetrics());
-    QRect br(fm.boundingRect(text()));
-    return QSize(QProgressBar::minimumSizeHint().width(), br.width());
+    return QSize(fm.height() + 10, fm.horizontalAdvance(text()) + 12);
 }
 
 QSize RecordingQualityBar::sizeHint() const {
-    QFontMetrics fm(fontMetrics());
-    QRect br(fm.boundingRect(text()));
-    return QSize(QProgressBar::sizeHint().width(), br.width() + 10);
+    return minimumSizeHint();
 }
 
 
@@ -85,20 +84,11 @@ QSize RecordingQualityBar::sizeHint() const {
 ///////////////////////////////////////////////////////////////////////////////
 
 void RecordingQualityBar::updateValue(float v) {
-    if (value() == v * 10000) {
+    if (value() == static_cast<int>(v * 10000)) {
         return;
     }
     setValue(v * 10000);
-    QPalette p = this->palette();
-
-    int red = static_cast<int>(255*std::pow(1-v,0.3));
-    int green = static_cast<int>(255*std::pow(v,0.5));
-    p.setColor(QPalette::Highlight, QColor(red,green,0));
-
-    this->setPalette(p);
-
     update();
-    show();
 }
 
 
@@ -139,20 +129,38 @@ void RecordingQualityBar::handleMessage(MessagePtr m) {
 //                          Paint the quality bar
 //-----------------------------------------------------------------------------
 
-void RecordingQualityBar::paintEvent(QPaintEvent * event) {
-    QProgressBar::paintEvent(event);
-
+void RecordingQualityBar::paintEvent(QPaintEvent *) {
     QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
 
-    const QRect cr(contentsRect());
+    const QRectF track(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5));
+    const qreal radius = 5;
+    const qreal v = static_cast<qreal>(value()) / maximum();
 
+    QPainterPath trackPath;
+    trackPath.addRoundedRect(track, radius, radius);
+    painter.fillPath(trackPath, Theme::raised());
+
+    // filling from the bottom, red for poor and green for good recordings
+    QColor fill = Theme::bad();
+    if (v > 0.66) {fill = Theme::good();}
+    else if (v > 0.33) {fill = Theme::warn();}
     painter.save();
-    painter.translate(contentsRect().center());
-    if (orientation() == Qt::Vertical) {
-        painter.rotate(-90);
-        painter.drawText(QRect(-cr.height() / 2, -cr.width() / 2, cr.height(), cr.width()), Qt::AlignHCenter | Qt::AlignVCenter, text());
-    } else {
-        painter.drawText(QRect(-cr.width() / 2, -cr.height() / 2, cr.width(), cr.height()), Qt::AlignCenter, text());
-    }
+    painter.setClipPath(trackPath);
+    painter.fillRect(QRectF(track.left(), track.bottom() - track.height() * v, track.width(), track.height() * v), fill);
     painter.restore();
+    painter.setPen(QPen(Theme::border(), 1));
+    painter.drawPath(trackPath);
+
+    // name of the bar, written upwards
+    painter.translate(rect().center());
+    painter.rotate(-90);
+    const QRect textRect(-height() / 2, -width() / 2, height(), width());
+    const int filled = static_cast<int>(height() * v);      // the bar grows along the rotated x axis
+    painter.setClipRect(QRect(textRect.left() + filled, textRect.top(), textRect.width() - filled, textRect.height()));
+    painter.setPen(Theme::textMuted());
+    painter.drawText(textRect, Qt::AlignCenter, text());
+    painter.setClipRect(QRect(textRect.left(), textRect.top(), filled, textRect.height()));
+    painter.setPen(Theme::window());
+    painter.drawText(textRect, Qt::AlignCenter, text());
 }

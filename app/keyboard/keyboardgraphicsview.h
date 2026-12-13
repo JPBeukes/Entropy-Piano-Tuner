@@ -320,7 +320,7 @@ signals:
     ///////////////////////////////////////////////////////////////////////////////
     void selectionChanged(int8_t key);
 
-private slots:
+public slots:
     ///////////////////////////////////////////////////////////////////////////////
     /// \brief Slot that will select the next key.
     ///
@@ -338,6 +338,26 @@ private slots:
     ///
     ///////////////////////////////////////////////////////////////////////////////
     void deselectKey(bool notifyListeners = true);
+
+    /// \brief Select the lowest key.
+    void selectFirst();
+
+    /// \brief Select the highest key.
+    void selectLast();
+
+    /// \brief Select the next key above the selection that is not recorded yet.
+    void selectNextUnrecorded();
+
+    /// \brief Select the next key below the selection that is not recorded yet.
+    void selectPreviousUnrecorded();
+
+    ///////////////////////////////////////////////////////////////////////////////
+    /// \brief Lock or unlock the selected key.
+    ///
+    /// A locked (forced) key is recorded no matter which key the recognizer
+    /// detects. This is the same as clicking the selected key again.
+    ///////////////////////////////////////////////////////////////////////////////
+    void toggleForceSelected();
 
 private:
     int mResizeBlocked = 0;

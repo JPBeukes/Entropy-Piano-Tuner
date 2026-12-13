@@ -23,6 +23,8 @@
 #include <QMainWindow>
 #include <QUrl>
 #include <QToolButton>
+#include <QAbstractButton>
+#include <QLabel>
 #include <memory>
 
 #include <QtMidi/qmidiautoconnector.h>
@@ -43,6 +45,7 @@
 #include "progressdisplay.h"
 
 class KeyboardGraphicsView;
+class WorkflowStepButton;
 
 namespace Ui {
 class MainWindow;
@@ -153,6 +156,36 @@ private:
     ///
     ///////////////////////////////////////////////////////////////////////////////
     void updateVolumeBar();
+
+    ///////////////////////////////////////////////////////////////////////////////
+    /// \brief Create all actions, the menus and the keyboard shortcuts.
+    ///
+    /// Every shortcut belongs to an action of a menu. The shortcuts dialog and
+    /// the tool tips read them from there.
+    ///////////////////////////////////////////////////////////////////////////////
+    void createActionsAndMenus();
+
+    /// \brief Create the head of the window: workflow steps and main tools.
+    void createHeader();
+
+    ///////////////////////////////////////////////////////////////////////////////
+    /// \brief Count recorded, calculated and tuned keys and show the result.
+    ///
+    /// Updates the lines below the workflow steps, the status bar and the guide.
+    ///////////////////////////////////////////////////////////////////////////////
+    void updateProgress();
+
+    /// \brief Update the sentence that tells the user what to do next.
+    void updateGuide();
+
+    /// \brief Update the captions and legends above the two graphs.
+    void updateGraphCaptions();
+
+    /// \brief Update the word below the recorder symbol.
+    void updateRecorderStatus();
+
+    /// \brief Add the shortcut of an action to its tool tip.
+    static void finishAction(QAction *action, const QString &description = QString());
 private:
     /// Set to true if a close event was accepted
     bool mClosing = false;
@@ -186,8 +219,39 @@ private:
 
     QToolBar *mFileToolBar = nullptr;
 
-    /// Tool buttons for all modes.
-    QToolButton *mModeToolButtons[OperationMode::MODE_COUNT];
+    /// Buttons of the workflow steps, one for each mode.
+    WorkflowStepButton *mModeToolButtons[OperationMode::MODE_COUNT];
+
+    /// Menu actions of the modes, kept in step with the buttons.
+    QAction *mModeActions[OperationMode::MODE_COUNT];
+
+    /// Actions shared between menus, head of the window and shortcuts
+    QAction *mActionOpen = nullptr;
+    QAction *mActionSave = nullptr;
+    QAction *mActionEditPianoDataSheet = nullptr;
+    QAction *mActionGraphs = nullptr;
+    QAction *mActionOptions = nullptr;
+    QAction *mActionShortcuts = nullptr;
+    QAction *mActionTutorial = nullptr;
+    QAction *mActionShare = nullptr;
+    QAction *mActionShowGuide = nullptr;
+    QMenu *mMenuFile = nullptr;
+    QMenu *mMenuHelp = nullptr;
+
+    /// Permanent labels in the status bar
+    QLabel *mStatusPitchLabel = nullptr;
+
+    /// State of the recorder as shown to the user
+    enum RecorderState {RS_WAITING, RS_RECORDING, RS_ANALYSING};
+    RecorderState mRecorderState = RS_WAITING;
+
+    /// Progress of the three steps
+    int mNumberOfKeys = 0;
+    int mRecordedKeys = 0;
+    int mComputedKeys = 0;
+    int mKeysInTune = 0;
+    bool mCalculationRunning = false;
+    int mInvalidRecordings = 0;
 
     /// Instance of the midi auto connector
     QMidiAutoConnector *mMidiAutoConnector = nullptr;
@@ -350,6 +414,23 @@ public slots:
 
     /// \brief Slot to open the export dialog
     void onExport();
+
+    /// \brief Slot to show the overview of all keyboard shortcuts
+    void onShortcuts();
+
+    /// \brief Slot to show or hide the guide below the workflow steps
+    void onShowGuide(bool show);
+
+    ///////////////////////////////////////////////////////////////////////////////
+    /// \brief Slot of the Return key.
+    ///
+    /// Starts or stops the calculation in the calculation mode and locks or
+    /// unlocks the selected key in all other modes.
+    ///////////////////////////////////////////////////////////////////////////////
+    void onConfirm();
+
+    /// \brief Slot to start or stop the calculation, switching to its mode first.
+    void onToggleCalculation();
 
 
 private slots:

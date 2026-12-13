@@ -36,10 +36,12 @@ public:
 
     void setKey(QString key) {mKeyLabel->setText(key);}
     void setFrequency(QString f) {mFrequencyLabel->setText(f);}
+    void setStatus(QString s) {mStatusLabel->setText(s);}
 
 private:
     QLabel *mKeyLabel;
     QLabel *mFrequencyLabel;
+    QLabel *mStatusLabel;
 };
 
 #endif // SIGNALANALYZERGROUPBOX_H

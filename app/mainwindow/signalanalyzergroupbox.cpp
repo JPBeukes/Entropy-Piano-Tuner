@@ -28,55 +28,70 @@
 SignalAnalyzerGroupBox::SignalAnalyzerGroupBox(QWidget *parent) :
     DisplaySizeDependingGroupBox(parent, new QHBoxLayout, toFlag(MODE_IDLE) | toFlag(MODE_RECORDING) | toFlag(MODE_TUNING))
 {
-    setTitle(tr("Signal analyzer"));
+    setTitle(tr("Selected key"));
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
     QHBoxLayout *mainLayout = qobject_cast<QHBoxLayout*>(mMainWidgetContainer->layout());
-    mainLayout->setSpacing(0);
+    mainLayout->setSpacing(12);
 
-    RecordingQualityBar *qualityBar = new RecordingQualityBar(this);
-    mainLayout->addWidget(qualityBar);
+    // recorder state: symbol with its meaning in words below
+    QVBoxLayout *statusLayout = new QVBoxLayout;
+    statusLayout->setMargin(0);
+    statusLayout->setSpacing(2);
+    mainLayout->addLayout(statusLayout);
 
     RecordingStatusGraphicsView *statusView = new RecordingStatusGraphicsView(this);
-    mainLayout->addWidget(statusView);
+    statusLayout->addWidget(statusView, 1, Qt::AlignHCenter);
 
+    mStatusLabel = new QLabel;
+    mStatusLabel->setObjectName("captionLabel");
+    mStatusLabel->setAlignment(Qt::AlignCenter);
+    mStatusLabel->setMinimumWidth(mStatusLabel->fontMetrics().horizontalAdvance(tr("Analysing")) + 12);
+    statusLayout->addWidget(mStatusLabel);
 
+    // note name and frequency
     QVBoxLayout *labelsLayout = new QVBoxLayout;
-    mainLayout->addLayout(labelsLayout);
+    mainLayout->addLayout(labelsLayout, 1);
     labelsLayout->setMargin(0);
+    labelsLayout->setSpacing(0);
 
     labelsLayout->addStretch();
 
     mKeyLabel = new QLabel("-");
+    mKeyLabel->setObjectName("bigValue");
     mKeyLabel->setAlignment(Qt::AlignCenter);
     QFont keyLabelFont;
-    keyLabelFont.setPointSize(26);
+    keyLabelFont.setPointSize(30);
+    keyLabelFont.setWeight(QFont::DemiBold);
     mKeyLabel->setFont(keyLabelFont);
-    mKeyLabel->setFixedWidth(mKeyLabel->fontMetrics().width("A#0"));
+    mKeyLabel->setMinimumWidth(mKeyLabel->fontMetrics().horizontalAdvance("A#0") + 8);
     labelsLayout->addWidget(mKeyLabel);
 
-    labelsLayout->addSpacing(2);
-
     QHBoxLayout *frequencyLayout = new QHBoxLayout;
+    frequencyLayout->setSpacing(4);
     labelsLayout->addLayout(frequencyLayout);
+    frequencyLayout->addStretch();
 
     mFrequencyLabel = new QLabel("-");
-    mFrequencyLabel->setFixedWidth(mFrequencyLabel->fontMetrics().width("0000.0"));
     mFrequencyLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     frequencyLayout->addWidget(mFrequencyLabel);
 
     QLabel *hzLabel = new QLabel(tr("Hz"));
+    hzLabel->setObjectName("captionLabel");
     frequencyLayout->addWidget(hzLabel);
     hzLabel->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     hzLabel->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-
+    frequencyLayout->addStretch();
 
     labelsLayout->addStretch();
 
+    RecordingQualityBar *qualityBar = new RecordingQualityBar(this);
+    mainLayout->addWidget(qualityBar);
 
     // set whats this texts
     mKeyLabel->setWhatsThis(tr("This label displays the current selected key."));
+    mKeyLabel->setToolTip(tr("The selected key. Use the arrow keys or click the keyboard to choose another one."));
     mFrequencyLabel->setWhatsThis(tr("This label shows the ground frequency of the selected key."));
+    mFrequencyLabel->setToolTip(tr("Fundamental frequency of the selected key"));
     hzLabel->setWhatsThis(mFrequencyLabel->whatsThis());
 }
-

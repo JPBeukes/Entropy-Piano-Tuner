@@ -110,6 +110,9 @@ private:
     /// Items that are used to draw the pause state.
     std::vector<QGraphicsItem* > mPauseItems;
 
+    /// Ring shown while waiting, coloured by whether the recorder listens
+    QGraphicsEllipseItem *mReadyRing = nullptr;
+
     /// Items that are used to draw the analysing state.
     std::vector<QGraphicsItem* > mProgressItems;
 

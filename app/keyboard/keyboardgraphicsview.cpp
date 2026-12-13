@@ -39,6 +39,8 @@
 #include "keyboard/graphicskeyitem.h"
 #include "fullscreenkeyboarddialog.h"
 #include "displaysize.h"
+#include <QPainter>
+#include "theme.h"
 
 using piano::STATE_FORCED;
 using piano::STATE_NORMAL;
@@ -57,11 +59,11 @@ const qreal KeyboardGraphicsView::KEY_BLACK_TO_WHITE_RATIO = 0.6;
 const qreal KeyboardGraphicsView::KEY_WHITE_KEY_SIZE = KeyboardGraphicsView::KEY_WIDTH * 12.0 / 7.0;
 
 
-const QColor KeyboardGraphicsView::KEY_PRELIMINARY_COLOR = Qt::gray;
-const QColor KeyboardGraphicsView::KEY_SELECTED_RECORDED_COLOR(0, 184, 82);
-const QColor KeyboardGraphicsView::KEY_SELECTED_UNRECORDED_COLOR(188, 3, 3);
+const QColor KeyboardGraphicsView::KEY_PRELIMINARY_COLOR = Theme::info();
+const QColor KeyboardGraphicsView::KEY_SELECTED_RECORDED_COLOR = Theme::good();
+const QColor KeyboardGraphicsView::KEY_SELECTED_UNRECORDED_COLOR = Theme::accent();
 const qreal KeyboardGraphicsView::KEY_FORCED_FACTOR = 0.5;
-const QColor KeyboardGraphicsView::KEY_PRELIMINARY_AND_SELECTED_COLOR(255, 150, 0);
+const QColor KeyboardGraphicsView::KEY_PRELIMINARY_AND_SELECTED_COLOR = Theme::warn();
 
 KeyboardGraphicsView::KeyboardGraphicsView(QWidget *parent)
     : QGraphicsView(parent),
@@ -82,10 +84,11 @@ KeyboardGraphicsView::KeyboardGraphicsView(QWidget *parent)
     setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform | QPainter::HighQualityAntialiasing);
 
 
-    // create shortcuts for selecting next and previous key
-    new QShortcut(QKeySequence(Qt::Key_Left), this, SLOT(selectPrevious()));
-    new QShortcut(QKeySequence(Qt::Key_Right), this, SLOT(selectNext()));
-    new QShortcut(QKeySequence(Qt::Key_Escape), this, SLOT(deselectKey()));
+    // The shortcuts for moving the selection are actions of the main window,
+    // which calls the selection slots of this view.
+    setFrameShape(QFrame::NoFrame);
+    setStyleSheet("QGraphicsView { border: none; background: transparent; }");
+    setToolTip(tr("Click a key to select it. Click the selected key again to lock it, so that only this key is recorded."));
 
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
@@ -199,7 +202,7 @@ void KeyboardGraphicsView::mouseMoveEvent(QMouseEvent *event) {
 void KeyboardGraphicsView::keyPressEvent(QKeyEvent *event) {
     QGraphicsView::keyPressEvent(event);
 
-    if (event->key() == Qt::Key_Return) {
+    if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
         selectKey(mSelectedKey, STATE_FORCED);
     }
 }
@@ -257,10 +260,10 @@ void KeyboardGraphicsView::resetKey(int8_t key0) {
 
     if (mKeyboard->getKeyColor(key0) == KC_BLACK) {
         // black
-        mKeysGraphicsItems[key0]->setBrush(QBrush(Qt::black));
+        mKeysGraphicsItems[key0]->setBrush(QBrush(Theme::keyBlack()));
     } else  {
         // white
-        mKeysGraphicsItems[key0]->setBrush(QBrush(Qt::white));
+        mKeysGraphicsItems[key0]->setBrush(QBrush(Theme::keyWhite()));
     }
 
     updateColorMarker(key0);
@@ -294,10 +297,10 @@ void KeyboardGraphicsView::setKeyColor(int8_t key) {
     } else {
         if (mKeyboard->getKeyColor(key) == KC_BLACK) {
             // black
-            mKeysGraphicsItems[key]->setBrush(QBrush(Qt::black));
+            mKeysGraphicsItems[key]->setBrush(QBrush(Theme::keyBlack()));
         } else  {
             // white
-            mKeysGraphicsItems[key]->setBrush(QBrush(Qt::white));
+            mKeysGraphicsItems[key]->setBrush(QBrush(Theme::keyWhite()));
         }
     }
 }
@@ -378,11 +381,26 @@ void KeyboardGraphicsView::updateColorMarker(int8_t key0) {
 }
 
 QPixmap KeyboardGraphicsView::getPixmapForKeyRecordingState(bool recorded) {
-    if (!recorded) {
-        return QPixmap(":/media/images/status_unchecked.png");
-    } else {
-        return QPixmap(":/media/images/status_checked.png");
+    // Markers are drawn once in a 64 x 64 box (the size the scene scales from):
+    // a filled green dot for a recorded key, a faint ring for a missing one.
+    static QPixmap pixmaps[2];
+    QPixmap &pixmap = pixmaps[recorded ? 1 : 0];
+    if (pixmap.isNull()) {
+        pixmap = QPixmap(64, 64);
+        pixmap.fill(Qt::transparent);
+        QPainter painter(&pixmap);
+        painter.setRenderHint(QPainter::Antialiasing);
+        if (recorded) {
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(Theme::good());
+            painter.drawEllipse(QRectF(10, 10, 44, 44));
+        } else {
+            painter.setPen(QPen(Theme::gridStrong().darker(120), 6));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawEllipse(QRectF(14, 14, 36, 36));
+        }
     }
+    return pixmap;
 }
 
 QColor KeyboardGraphicsView::getKeyColor(piano::KeyColor color, bool selected, KeyState keyState, bool recorded) {
@@ -400,9 +418,9 @@ QColor KeyboardGraphicsView::getKeyColor(piano::KeyColor color, bool selected, K
         }
     }
     if (color == KC_WHITE) {
-        return QColor(Qt::white);
+        return Theme::keyWhite();
     }
-    return QColor(Qt::black).darker(350);
+    return Theme::keyBlack();
 }
 
 QRectF KeyboardGraphicsView::keyShape(int8_t key0) {
@@ -441,7 +459,7 @@ void KeyboardGraphicsView::changeTotalNumberOfKeys(int keys, int keyA) {
     // big gradient as shadow
     QLinearGradient shadowGradient(0, 0, 0, KEY_HEIGHT);
     shadowGradient.setSpread(QGradient::PadSpread);
-    shadowGradient.setColorAt(0.9, Qt::black);
+    shadowGradient.setColorAt(0.9, QColor(0, 0, 0, 160));
     shadowGradient.setColorAt(1, Qt::transparent);
     QGraphicsRectItem *shadowItem = mScene.addRect(0, 0, KEY_WIDTH * keys, KEY_HEIGHT, Qt::NoPen, QBrush(shadowGradient));
     shadowItem->setPos(0, KEY_SPACING_TO_MARKERS);
@@ -455,7 +473,7 @@ void KeyboardGraphicsView::changeTotalNumberOfKeys(int keys, int keyA) {
         auto keyColorType = mKeyboard->getKeyColor(i);
         QString keyText = QString::fromStdString(mKeyboard->getNoteName(i));
 
-        QPen borderpen(QBrush(Qt::black), PEN_THIN_LINE);
+        QPen borderpen(QBrush(QColor(0x05, 0x06, 0x08)), PEN_THIN_LINE);
         borderpen.setCosmetic(true);
 
         // marker pixmaps
@@ -478,7 +496,7 @@ void KeyboardGraphicsView::changeTotalNumberOfKeys(int keys, int keyA) {
             // white key
             // only A's are black, all others are gray
             if ((i + 1200 - mKeyNumberOfA) % 12 == 0) {
-                textColor = Qt::black;
+                textColor = QColor(0x50, 0x55, 0x60);
             } else {
                 textColor = Qt::lightGray;
                 keyText.clear();
@@ -546,16 +564,65 @@ int KeyboardGraphicsView::getKeyAtPosition(const QPoint &pos) {
 }
 
 void KeyboardGraphicsView::selectNext() {
+    if (!mKeyboard) {return;}
     setFocus();
     selectKey(std::min<int>(mSelectedKey + 1, static_cast<int>(mKeysGraphicsItems.size()) - 1), STATE_NORMAL);
 }
 
 void KeyboardGraphicsView::selectPrevious() {
+    if (!mKeyboard) {return;}
     setFocus();
     selectKey(std::max(0, mSelectedKey - 1), STATE_NORMAL);
 }
 
+void KeyboardGraphicsView::selectFirst() {
+    if (!mKeyboard || mKeysGraphicsItems.empty()) {return;}
+    setFocus();
+    selectKey(0, STATE_NORMAL);
+}
+
+void KeyboardGraphicsView::selectLast() {
+    if (!mKeyboard || mKeysGraphicsItems.empty()) {return;}
+    setFocus();
+    selectKey(static_cast<int>(mKeysGraphicsItems.size()) - 1, STATE_NORMAL);
+}
+
+void KeyboardGraphicsView::selectNextUnrecorded() {
+    if (!mKeyboard) {return;}
+    const int keys = static_cast<int>(mKeysGraphicsItems.size());
+    // search upwards from the selection and wrap around once
+    for (int step = 1; step <= keys; ++step) {
+        const int key = (mSelectedKey + step + keys) % keys;
+        if (!mKeyboard->at(key).isRecorded()) {
+            setFocus();
+            selectKey(key, STATE_NORMAL);
+            return;
+        }
+    }
+}
+
+void KeyboardGraphicsView::selectPreviousUnrecorded() {
+    if (!mKeyboard) {return;}
+    const int keys = static_cast<int>(mKeysGraphicsItems.size());
+    const int start = mSelectedKey < 0 ? 0 : mSelectedKey;
+    for (int step = 1; step <= keys; ++step) {
+        const int key = (start - step + keys) % keys;
+        if (!mKeyboard->at(key).isRecorded()) {
+            setFocus();
+            selectKey(key, STATE_NORMAL);
+            return;
+        }
+    }
+}
+
+void KeyboardGraphicsView::toggleForceSelected() {
+    if (!mKeyboard || mSelectedKey < 0) {return;}
+    setFocus();
+    selectKey(mSelectedKey, mSelectedKeyState == STATE_FORCED ? STATE_NORMAL : STATE_FORCED);
+}
+
 void KeyboardGraphicsView::deselectKey(bool notifyListeners) {
+    if (!mKeyboard) {return;}
     setFocus();
     selectKey(-1, STATE_NORMAL, notifyListeners);
 }
