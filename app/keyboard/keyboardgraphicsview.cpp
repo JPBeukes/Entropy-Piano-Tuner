@@ -34,6 +34,7 @@
 #include "core/messages/messagekeydatachanged.h"
 #include "core/messages/messageprojectfile.h"
 #include "core/messages/messagesignalanalysis.h"
+#include "core/messages/messagemodechanged.h"
 #include "core/piano/piano.h"
 #include "autoscaledtokeyboardgraphicsview.h"
 #include "keyboard/graphicskeyitem.h"
@@ -90,7 +91,8 @@ KeyboardGraphicsView::KeyboardGraphicsView(QWidget *parent)
     setFrameShape(QFrame::NoFrame);
     setStyleSheet("QGraphicsView { border: none; background: transparent; }");
     QObject::connect(Theme::Notifier::instance(), SIGNAL(changed()), this, SLOT(applyTheme()));
-    setToolTip(tr("Click a key to select it. Click the selected key again to lock it, so that only this key is recorded."));
+    setToolTip(tr("Click a key to select it. Click the selected key again to lock it, so that only this key is recorded.\n"
+                  "Dots: green when the key is recorded. In the Tune step blue is not measured yet, amber is measured but off, green is in tune."));
 
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
@@ -218,6 +220,12 @@ void KeyboardGraphicsView::handleMessage(MessagePtr m) {
             scaledViews->highlightKey(mksc->getKeyNumber());
         }
         break;}
+    case Message::MSG_MODE_CHANGED: {
+        auto mmc(std::static_pointer_cast<MessageModeChanged>(m));
+        mOperationMode = mmc->getMode();
+        if (mKeyboard) {redrawAllMarkers();}
+        break;
+    }
     case Message::MSG_PRELIMINARY_KEY: {
         auto mpk(std::static_pointer_cast<MessagePreliminaryKey>(m));
         selectPreliminaryKey(mpk->getKeyNumber());
@@ -384,33 +392,43 @@ void KeyboardGraphicsView::updateColorMarker(int8_t key0) {
 
 int KeyboardGraphicsView::markerState(int8_t key0) const {
     const Key &key = mKeyboard->at(key0);
-    // in tune: within 3 cents of the calculated pitch, as in the tuning curve
+
+    // The markers tell how far each key is in the current step. While
+    // recording and calculating, a key is done (green) once it is recorded.
+    if (mOperationMode != MODE_TUNING) {
+        return key.isRecorded() ? 2 : 0;
+    }
+
+    // While tuning: blue as long as no pitch has been measured in this step,
+    // amber once a pitch is measured but off, green when the key is in tune
+    // (within 3 cents of the calculated pitch, as in the tuning curve).
     const double target = key.getComputedFrequency() * mConcertPitch / 440.0;
     if (target > 0 && key.getTunedFrequency() > 0) {
         const double cents = 1200.0 * std::log2(key.getTunedFrequency() / target);
-        if (std::fabs(cents) <= 3.0) {return 2;}
+        return std::fabs(cents) <= 3.0 ? 2 : 3;
     }
     return key.isRecorded() ? 1 : 0;
 }
 
 QPixmap KeyboardGraphicsView::getPixmapForKeyRecordingState(int state) {
     // Markers are drawn once in a 64 x 64 box (the size the scene scales from):
-    // a faint dot for a key that is not recorded, a blue dot for a recorded
-    // key and a green dot for a key that is in tune.
-    static QPixmap pixmaps[3];
+    // faint for nothing yet, blue for recorded, green for done, amber for
+    // measured but off (see markerState).
+    static QPixmap pixmaps[4];
     static int generation = -1;
     if (generation != Theme::generation()) {
         generation = Theme::generation();
-        pixmaps[0] = pixmaps[1] = pixmaps[2] = QPixmap();
+        pixmaps[0] = pixmaps[1] = pixmaps[2] = pixmaps[3] = QPixmap();
     }
-    QPixmap &pixmap = pixmaps[qBound(0, state, 2)];
+    QPixmap &pixmap = pixmaps[qBound(0, state, 3)];
     if (pixmap.isNull()) {
         pixmap = QPixmap(64, 64);
         pixmap.fill(Qt::transparent);
         QPainter painter(&pixmap);
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(Qt::NoPen);
-        painter.setBrush(state == 2 ? Theme::good() : (state == 1 ? Theme::info() : Theme::raised()));
+        const QColor colors[4] = {Theme::raised(), Theme::info(), Theme::good(), Theme::warn()};
+        painter.setBrush(colors[qBound(0, state, 3)]);
         painter.drawEllipse(QRectF(9, 9, 46, 46));
     }
     return pixmap;

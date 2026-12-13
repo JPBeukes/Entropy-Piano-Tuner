@@ -268,7 +268,7 @@ private:
     ///////////////////////////////////////////////////////////////////////////////
     QPixmap getPixmapForKeyRecordingState(int state);
 
-    /// \brief State of a key for its marker: 0 not recorded, 1 recorded, 2 in tune.
+    /// \brief State of a key for its marker: 0 nothing yet, 1 recorded (blue), 2 done (green), 3 measured but off (amber).
     int markerState(int8_t key0) const;
 
     ///////////////////////////////////////////////////////////////////////////////
@@ -402,6 +402,9 @@ private:
 
     /// Concert pitch of the piano, needed to tell whether a key is in tune
     double mConcertPitch = 440;
+
+    /// The current step, the markers tell how far each key is in it
+    OperationMode mOperationMode = MODE_IDLE;
 
     /// List of other graphic views that are scaled along this keyboard view.
     QList<AutoScaledToKeyboardGraphicsView*> mAutoScaledGraphicsViews;

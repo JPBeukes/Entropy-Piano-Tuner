@@ -1035,11 +1035,11 @@ void MainWindow::onShowTutorial(bool show) {
         struct Step {QString head; QString title; QString text;};
         const QList<Step> stepList = {
             {tr("STEP 1, KEY 1"), tr("Record"),
-             tr("Play each key once, firmly, and let it ring. The dot above the key turns blue when the key is recorded.")},
+             tr("Play each key once, firmly, and let it ring. The dot above the key turns green when the key is recorded.")},
             {tr("STEP 2, KEY 2"), tr("Calculate"),
              tr("Work out the tuning curve from your recordings. The green line in the pitch graph shows where each key should end up.")},
             {tr("STEP 3, KEY 3"), tr("Tune"),
-             tr("Play a key and turn its pin until the marker of the tuning indicator sits in the middle. The dot turns green once the key is in tune.")},
+             tr("Play a key and turn its pin until the marker of the tuning indicator sits in the middle. The dot above the key is amber once its pitch is measured and green once the key is in tune.")},
         };
         for (const Step &step : stepList) {
             QFrame *card = new QFrame;
