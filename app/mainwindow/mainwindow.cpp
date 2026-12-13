@@ -58,6 +58,7 @@
 #include <QActionGroup>
 #include <QHBoxLayout>
 #include <QResizeEvent>
+#include <QPainter>
 #include <QMenu>
 #include <QMenuBar>
 #include <QLabel>
@@ -82,83 +83,63 @@
 const int MAX_NUMBER_OF_INVALID_RECORDINGS_BEFORE_USER_INFORMATION = 3;
 
 ///////////////////////////////////////////////////////////////////////////////
-/// \brief The tool buttons on the right of the head of the window.
+/// \brief The head of the window: tools on the left, workflow tabs on the right.
 ///
-/// The buttons show a symbol and their name. If the window is too narrow
-/// for the names, only the symbols remain (the names are in the tool tips).
+/// The bar draws the line the tabs stand on. The selected tab paints over its
+/// part of the line, which joins it with the page below.
+///////////////////////////////////////////////////////////////////////////////
+class HeaderBar : public QWidget
+{
+public:
+    HeaderBar(QWidget *parent) : QWidget(parent) {
+        mLayout = new QHBoxLayout(this);
+        mLayout->setContentsMargins(0, 0, 0, 0);
+        mLayout->setSpacing(2);
+    }
+    QHBoxLayout *layout() const {return mLayout;}
+
+protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter p(this);
+        p.setPen(QPen(Theme::border(), 1));
+        p.drawLine(QPointF(0, height() - 0.5), QPointF(width(), height() - 0.5));
+    }
+
+private:
+    QHBoxLayout *mLayout;
+};
+
+///////////////////////////////////////////////////////////////////////////////
+/// \brief The tool buttons on the left of the head of the window.
+///
+/// Every button shows a symbol with its name below it.
 ///////////////////////////////////////////////////////////////////////////////
 class HeaderTools : public QWidget
 {
 public:
     HeaderTools(QWidget *parent) : QWidget(parent) {
         mLayout = new QHBoxLayout(this);
-        mLayout->setMargin(0);
-        mLayout->setSpacing(2);
-        mLayout->addStretch(1);     // keeps the buttons together on the right
-        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+        mLayout->setContentsMargins(0, 0, 0, 3);
+        mLayout->setSpacing(0);
+        setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     }
 
     void addAction(QAction *action) {
         QToolButton *button = new QToolButton(this);
         button->setObjectName("headerButton");
         button->setDefaultAction(action);
-        button->setIconSize(QSize(17, 17));
+        button->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+        button->setIconSize(QSize(18, 18));
         button->setFocusPolicy(Qt::NoFocus);
         button->setCursor(Qt::PointingHandCursor);
+        QFont labelFont(button->font());
+        labelFont.setPointSizeF(font().pointSizeF() * 0.85);
+        button->setFont(labelFont);
         mLayout->addWidget(button);
-        mButtons.append(button);
-        mMeasured = false;
-    }
-
-    /// Call when the names or the style of the buttons changed.
-    void remeasure() {
-        mMeasured = false;
-        updateGeometry();
-        adapt();
-    }
-
-    QSize sizeHint() const override {measure(); return QSize(mTextWidth, mHeight);}
-    QSize minimumSizeHint() const override {measure(); return QSize(mIconWidth, mHeight);}
-
-protected:
-    void resizeEvent(QResizeEvent *event) override {
-        QWidget::resizeEvent(event);
-        adapt();
     }
 
 private:
-    void setStyle(Qt::ToolButtonStyle style) const {
-        for (QToolButton *button : mButtons) {button->setToolButtonStyle(style);}
-    }
-
-    void measure() const {
-        if (mMeasured) {return;}
-        mMeasured = true;
-        const Qt::ToolButtonStyle current = mButtons.isEmpty() ? Qt::ToolButtonTextBesideIcon : mButtons.first()->toolButtonStyle();
-        int spacing = mLayout->spacing() * qMax(0, mButtons.size() - 1);
-        mTextWidth = mIconWidth = spacing;
-        mHeight = 0;
-        setStyle(Qt::ToolButtonTextBesideIcon);
-        for (QToolButton *button : mButtons) {
-            mTextWidth += button->sizeHint().width();
-            mHeight = qMax(mHeight, button->sizeHint().height());
-        }
-        setStyle(Qt::ToolButtonIconOnly);
-        for (QToolButton *button : mButtons) {mIconWidth += button->sizeHint().width();}
-        setStyle(current);
-    }
-
-    void adapt() {
-        measure();
-        setStyle(width() >= mTextWidth ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly);
-    }
-
     QHBoxLayout *mLayout;
-    QList<QToolButton*> mButtons;
-    mutable bool mMeasured = false;
-    mutable int mTextWidth = 0;
-    mutable int mIconWidth = 0;
-    mutable int mHeight = 0;
 };
 
 MainWindow::MainWindow(QWidget *parent) :
@@ -206,6 +187,11 @@ MainWindow::MainWindow(QWidget *parent) :
     }
 
     // head of the window, then the menus (which also list the actions of the head)
+    mHeaderBar = new HeaderBar(this);
+    ui->topLayout->insertWidget(0, mHeaderBar);
+    mHeaderTools = new HeaderTools(this);
+    mHeaderBar->layout()->addWidget(mHeaderTools, 0, Qt::AlignVCenter);
+    mHeaderBar->layout()->addStretch(1);
     createHeader();
     createActionsAndMenus();
 
@@ -227,9 +213,8 @@ MainWindow::MainWindow(QWidget *parent) :
     QBoxLayout *mainLayout = qobject_cast<QBoxLayout*>(centralWidget()->layout());
     mainLayout->setStretch(0, 0);
     mainLayout->setStretch(1, 0);
-    mainLayout->setStretch(2, 0);
-    mainLayout->setStretch(3, 1);
-    mainLayout->setStretch(4, 0);     // the keyboard takes the height that fits its width
+    mainLayout->setStretch(2, 1);
+    mainLayout->setStretch(3, 0);     // the keyboard takes the height that fits its width
 
     // permanent information on the right of the status bar
     mStatusPitchLabel = new QLabel;
@@ -269,44 +254,33 @@ MainWindow::MainWindow(QWidget *parent) :
 
 void MainWindow::createHeader() {
     QButtonGroup *group = new QButtonGroup(this);
+    QHBoxLayout *layout = mHeaderBar->layout();
 
-    auto addStep = [this, group](OperationMode mode, const QString &badge, const QString &title,
-                                 const QString &key, const QString &what, const char *slot) {
+    auto addStep = [this, group, layout](OperationMode mode, const QString &badge, const QString &title,
+                                         const QString &key, const QString &what, const char *slot) {
         WorkflowStepButton *b = new WorkflowStepButton(badge, title, key, this);
         group->addButton(b);
         b->setWhatsThis(what);
         b->setToolTip(QString("%1 (%2)").arg(what, key));
-        ui->headerLayout->addWidget(b);
+        layout->addWidget(b);
         connect(b, SIGNAL(toggled(bool)), this, slot);
         mModeToolButtons[mode] = b;
         return b;
     };
-    auto addArrow = [this]() {
-        QLabel *arrow = new QLabel(QString(QChar(0x203A)));     // single right angle quotation mark
-        arrow->setObjectName("captionLabel");
-        QFont f(arrow->font());
-        f.setPointSizeF(f.pointSizeF() * 1.6);
-        arrow->setFont(f);
-        ui->headerLayout->addWidget(arrow);
-    };
 
+    // the tabs stand on the right, in the order of the work
     WorkflowStepButton *idleButton =
     addStep(MODE_IDLE, QString(QChar(0x2016)), tr("Idle"), "0",
             tr("Pause: the tuner does not listen and nothing is recorded"), SLOT(onModeIdle(bool)));
     idleButton->setSubtitle(tr("Not listening"));
-    ui->headerLayout->addSpacing(10);
     addStep(MODE_RECORDING, "1", tr("Record"), "1",
             tr("Step 1: record every key of the piano once"), SLOT(onModeRecord(bool)));
-    addArrow();
     addStep(MODE_CALCULATION, "2", tr("Calculate"), "2",
             tr("Step 2: calculate the tuning curve from the recordings"), SLOT(onModeCalculate(bool)));
-    addArrow();
     addStep(MODE_TUNING, "3", tr("Tune"), "3",
             tr("Step 3: tune the strings to the calculated pitches"), SLOT(onModeTune(bool)));
 
     idleButton->setChecked(true);
-
-    ui->headerLayout->addStretch(1);
 }
 
 //-----------------------------------------------------------------------------
@@ -524,12 +498,10 @@ void MainWindow::createActionsAndMenus() {
 
     // the most used tools as buttons on the right of the head
     mActionTheme->setIconText(tr("Theme"));
-    mHeaderTools = new HeaderTools(this);
     for (QAction *action : {mActionOpen, mActionSave, mActionEditPianoDataSheet, mActionGraphs,
                             mActionOptions, mActionTutorial, mActionShortcuts, mActionTheme}) {
         mHeaderTools->addAction(action);
     }
-    ui->headerLayout->addWidget(mHeaderTools);
 
     connect(Theme::Notifier::instance(), SIGNAL(changed()), this, SLOT(onThemeChanged()));
     connect(qApp, &QGuiApplication::applicationStateChanged, this, [](Qt::ApplicationState state) {
@@ -549,7 +521,6 @@ void MainWindow::onThemeChanged() {
     }
     mActionTheme->setToolTip(tr("Theme: %1. Press T to switch between the appearance of the system, light and dark.")
                              .arg(Theme::modeName(Theme::mode())));
-    mHeaderTools->remeasure();
     updateGraphCaptions();
     ui->guideText->setText(QString());      // the key caps carry colours
     updateGuide();

@@ -39,7 +39,7 @@ WorkflowStepButton::WorkflowStepButton(const QString &badge, const QString &titl
     setCheckable(true);
     setCursor(Qt::PointingHandCursor);
     setFocusPolicy(Qt::NoFocus);
-    setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);     // reaches down to the line below the tabs
     setAttribute(Qt::WA_Hover);
 }
 
@@ -71,12 +71,10 @@ QFont WorkflowStepButton::smallFont() const {
 QSize WorkflowStepButton::sizeHint() const {
     const QFontMetrics tfm(titleFont());
     const QFontMetrics sfm(smallFont());
-    // room for the longest subtitle used, so the bar does not jump around
-    const int textWidth = qMax(tfm.horizontalAdvance(mTitle),
-                               qMax(sfm.horizontalAdvance(mSubtitle), sfm.horizontalAdvance("88 of 88 recorded")));
+    const int textWidth = qMax(tfm.horizontalAdvance(mTitle), sfm.horizontalAdvance(mSubtitle));
     const int hintWidth = mKeyHint.isEmpty() ? 0 : sfm.horizontalAdvance(mKeyHint) + 12 + GAP;
     return QSize(PADDING + BADGE + GAP + textWidth + 6 + hintWidth + PADDING,
-                 qMax(BADGE, tfm.height() + sfm.height() + 2) + 2 * 8);
+                 qMax(BADGE, tfm.height() + sfm.height() + 2) + 2 * 8 + 3);
 }
 
 QSize WorkflowStepButton::minimumSizeHint() const {
@@ -99,23 +97,43 @@ void WorkflowStepButton::paintEvent(QPaintEvent *) {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
 
-    const QRectF r(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5));
+    // Shape of a tab: round corners at the top, open at the bottom.
+    const qreal w = width();
+    const qreal h = height();
+    const qreal radius = 8;
+    auto tabShape = [&](qreal bottom) {
+        QPainterPath path;
+        path.moveTo(0.5, bottom);
+        path.lineTo(0.5, radius + 0.5);
+        path.arcTo(QRectF(0.5, 0.5, 2 * radius, 2 * radius), 180, -90);
+        path.lineTo(w - 0.5 - radius, 0.5);
+        path.arcTo(QRectF(w - 0.5 - 2 * radius, 0.5, 2 * radius, 2 * radius), 90, -90);
+        path.lineTo(w - 0.5, bottom);
+        return path;
+    };
 
-    // background
-    QColor background = Theme::surface();
-    QColor outline = Theme::border();
     if (isChecked()) {
-        background = Theme::raised();
-        outline = Theme::accent();
+        // The selected tab is part of the page below: same colour, no line in
+        // between (it covers the line that the bar draws along its bottom).
+        const QPainterPath outline = tabShape(h);
+        QPainterPath area(outline);
+        area.closeSubpath();
+        p.fillPath(area, Theme::surface());
+        p.save();
+        p.setClipPath(area);
+        p.fillRect(QRectF(0, 0, w, 3.5), Theme::accent());
+        p.restore();
+        p.setPen(QPen(Theme::border(), 1));
+        p.setBrush(Qt::NoBrush);
+        p.drawPath(outline);
     } else if (mHovered || isDown()) {
-        background = Theme::raised();
+        QPainterPath area(tabShape(h - 1));
+        area.closeSubpath();
+        p.fillPath(area, Theme::raised());
     }
-    p.setPen(QPen(outline, isChecked() ? 1.5 : 1));
-    p.setBrush(background);
-    p.drawRoundedRect(r, 8, 8);
 
     // badge with the number of the step, or a tick once the step is complete
-    const QRectF badge(PADDING, (height() - BADGE) / 2.0, BADGE, BADGE);
+    const QRectF badge(PADDING, (height() - BADGE) / 2.0 + 1, BADGE, BADGE);
     if (mDone) {
         p.setPen(Qt::NoPen);
         p.setBrush(Theme::good());
@@ -161,9 +179,9 @@ void WorkflowStepButton::paintEvent(QPaintEvent *) {
     const QFontMetrics tfm(titleFont());
     const qreal left = badge.right() + GAP;
     const qreal textHeight = tfm.height() + sfm.height() + 2;
-    const qreal top = (height() - textHeight) / 2.0;
+    const qreal top = (height() - textHeight) / 2.0 + 1;
     p.setFont(titleFont());
-    p.setPen(Theme::text());
+    p.setPen(isChecked() ? Theme::text() : Theme::textMuted());
     p.drawText(QRectF(left, top, right - left, tfm.height()), Qt::AlignLeft | Qt::AlignVCenter, mTitle);
     p.setFont(smallFont());
     p.setPen(Theme::textMuted());
