@@ -46,6 +46,9 @@
 
 class KeyboardGraphicsView;
 class WorkflowStepButton;
+class QStackedWidget;
+class QVBoxLayout;
+class QTextBrowser;
 class HeaderTools;
 class HeaderBar;
 
@@ -269,6 +272,11 @@ private:
     QAction *mPauseAction = nullptr;
     HeaderTools *mHeaderTools = nullptr;
     HeaderBar *mHeaderBar = nullptr;
+
+    /// Pages below the head of the window: the tuner and the tutorial
+    QStackedWidget *mPages = nullptr;
+    QVBoxLayout *mWorkLayout = nullptr;
+    QTextBrowser *mTutorialBrowser = nullptr;
     QAction *mThemeActions[3] = {nullptr, nullptr, nullptr};
     QMenu *mMenuFile = nullptr;
     QMenu *mMenuHelp = nullptr;
@@ -380,6 +388,12 @@ public slots:
     ///
     ///////////////////////////////////////////////////////////////////////////////
     void onTutorial();
+
+    /// \brief Slot to show the tutorial as a page of the main window, or the tuner again.
+    void onShowTutorial(bool show);
+
+    /// \brief Slot of the Escape key: leave the tutorial or deselect the key.
+    void onEscape();
 
     ///////////////////////////////////////////////////////////////////////////////
     /// \brief Slot to open the manual.

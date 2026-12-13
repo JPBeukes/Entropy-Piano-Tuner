@@ -58,6 +58,7 @@
 #include <QActionGroup>
 #include <QHBoxLayout>
 #include <QResizeEvent>
+#include <QStackedWidget>
 #include <QPainter>
 #include <QMenu>
 #include <QMenuBar>
@@ -157,6 +158,18 @@ MainWindow::MainWindow(QWidget *parent) :
     ui(new Ui::MainWindow)
 {
     ui->setupUi(this);
+    // Below the head of the window there are two pages: the tuner itself
+    // (cards, graphs and keyboard) and the tutorial.
+    mPages = new QStackedWidget(this);
+    QWidget *workPage = new QWidget;
+    mWorkLayout = new QVBoxLayout(workPage);
+    mWorkLayout->setContentsMargins(0, 0, 0, 0);
+    mWorkLayout->setSpacing(ui->verticalLayout->spacing());
+    ui->verticalLayout->removeItem(ui->controlLayout);
+    mWorkLayout->addLayout(ui->controlLayout);
+    mWorkLayout->addWidget(ui->graphSplitter);
+    mPages->addWidget(workPage);
+    ui->verticalLayout->addWidget(mPages);
     ui->graphSplitter->setSizes(QList<int>() << 200 << 200);
     ui->guideBar->setObjectName("guideBar");
     ui->guideText->setObjectName("guideText");
@@ -187,7 +200,7 @@ MainWindow::MainWindow(QWidget *parent) :
     mTuningIndicatorGroup->setVisible(false);   // only visible while tuning
 
     mKeyboardGraphicsView = new KeyboardGraphicsView(this);
-    qobject_cast<QBoxLayout*>(ui->centralWidget->layout())->addWidget(mKeyboardGraphicsView);
+    mWorkLayout->addWidget(mKeyboardGraphicsView);
 
     for (int i = 0; i < MODE_COUNT; ++i) {
         mModeToolButtons[i] = nullptr;
@@ -219,11 +232,11 @@ MainWindow::MainWindow(QWidget *parent) :
     ui->tuningCurveGraphicsView->setKeyboard(mKeyboardGraphicsView);
 
     // header, guide and cards keep their height, graphs and keyboard share the rest
-    QBoxLayout *mainLayout = qobject_cast<QBoxLayout*>(centralWidget()->layout());
-    mainLayout->setStretch(0, 0);
-    mainLayout->setStretch(1, 0);
-    mainLayout->setStretch(2, 1);
-    mainLayout->setStretch(3, 0);     // the keyboard takes the height that fits its width
+    ui->verticalLayout->setStretch(0, 0);
+    ui->verticalLayout->setStretch(1, 1);
+    mWorkLayout->setStretch(0, 0);
+    mWorkLayout->setStretch(1, 1);
+    mWorkLayout->setStretch(2, 0);    // the keyboard takes the height that fits its width
 
     // permanent information on the right of the status bar
     mStatusPitchLabel = new QLabel;
@@ -296,6 +309,9 @@ void MainWindow::createHeader() {
 }
 
 void MainWindow::selectMode(OperationMode mode) {
+    if (mActionTutorial && mActionTutorial->isChecked()) {
+        mActionTutorial->setChecked(false);     // a click on a tab leads back to the tuner
+    }
     setMode(mode);
     syncModeButtons();
 }
@@ -435,7 +451,8 @@ void MainWindow::createActionsAndMenus() {
     add(menuKey, tr("Lock or unlock the selected key"), keys(QKeySequence(Qt::Key_Return), QKeySequence(Qt::Key_Enter)),
         this, SLOT(onConfirm()),
         tr("Lock the selected key so that only this key is recorded. In step 2 the Return key starts the calculation."));
-    add(menuKey, tr("Deselect"), keys(QKeySequence(Qt::Key_Escape)), mKeyboardGraphicsView, SLOT(deselectKey()));
+    add(menuKey, tr("Deselect"), keys(QKeySequence(Qt::Key_Escape)), this, SLOT(onEscape()),
+        tr("Deselect the key, or leave the tutorial"));
 
     // -------------------------------- View --------------------------------
     QMenu *menuView = ui->menuBar->addMenu(tr("&View"));
@@ -490,8 +507,10 @@ void MainWindow::createActionsAndMenus() {
 
     // -------------------------------- Help --------------------------------
     QMenu *menuHelp = mMenuHelp = ui->menuBar->addMenu(tr("&Help"));
-    mActionTutorial = add(menuHelp, tr("Tutorial"), keys(QKeySequence::HelpContents), this, SLOT(onTutorial()),
-                          tr("Read how to tune a piano with this program"));
+    mActionTutorial = add(menuHelp, tr("Tutorial"), keys(QKeySequence::HelpContents), nullptr, nullptr,
+                          tr("Read how to tune a piano with this program. Press again to go back to the tuner."));
+    mActionTutorial->setCheckable(true);
+    connect(mActionTutorial, SIGNAL(toggled(bool)), this, SLOT(onShowTutorial(bool)));
     QAction *actionManual = add(menuHelp, tr("Manual"), none, this, SLOT(onManual()));
     mActionShortcuts = add(menuHelp, tr("Keyboard shortcuts"), keys(QKeySequence(Qt::Key_Question), QKeySequence(Qt::CTRL | Qt::Key_Slash)),
                            this, SLOT(onShortcuts()), tr("Show all keyboard shortcuts"));
@@ -1003,66 +1022,70 @@ void MainWindow::onOpenPlots() {
 }
 
 void MainWindow::onTutorial() {
-    QDialog helpDialog(this, Qt::Window);
+    mActionTutorial->toggle();
+}
 
-    // if in non maximized mode, the dialog has a size of half the main window
-    QRect mwRect(this->geometry());
-    helpDialog.setGeometry(mwRect.x() + mwRect.width() / 4, mwRect.y() + mwRect.height() / 4,
-                           mwRect.width() / 2, mwRect.height() / 2);
-
-    // create elements
-    QVBoxLayout *mainLayout = new QVBoxLayout;
-    helpDialog.setLayout(mainLayout);
-    QTextBrowser *edit = new QTextBrowser;
-    mainLayout->addWidget(edit);
-    edit->setOpenExternalLinks(true);
-    edit->setReadOnly(true);
-    QString languageStr(QLocale().name());
-    languageStr = languageStr.left(languageStr.indexOf("_"));
-    QFile manual(":/tutorial/tutorial_" + languageStr + ".html");
-
-    // function to read all text from the given file
-    auto readAllFromFile = [](QFile &f) {
-        QTextStream in(&f);
-        return in.readAll();
-    };
-
-    // load manual logic (use english if language not found)
-    QString text;
-    if (!manual.open(QFile::ReadOnly | QFile::Text)) {
-        LogW("Manual not found for language %s. Using english as fallback.",
-                languageStr.toStdString().c_str());
-
-        // use english as fallback
-        QFile enManual(":/tutorial/tutorial_en.html");
-        if (!enManual.open(QFile::ReadOnly | QFile::Text)) {
-            LogE("Engish manual not found. Maybe the location of the manual changed?");
-            text = "No manual found. Please use the online manual instead.";
-        } else {
-            text = readAllFromFile(enManual);
-        }
+void MainWindow::onEscape() {
+    if (mActionTutorial->isChecked()) {
+        mActionTutorial->setChecked(false);
     } else {
-        text = readAllFromFile(manual);
+        mKeyboardGraphicsView->deselectKey();
+    }
+}
+
+void MainWindow::onShowTutorial(bool show) {
+    if (show && !mTutorialBrowser) {
+        // the page is built when it is needed for the first time
+        QTextBrowser *edit = mTutorialBrowser = new QTextBrowser;
+        edit->setOpenExternalLinks(true);
+        edit->setReadOnly(true);
+        QString languageStr(QLocale().name());
+        languageStr = languageStr.left(languageStr.indexOf("_"));
+        QFile manual(":/tutorial/tutorial_" + languageStr + ".html");
+
+        // function to read all text from the given file
+        auto readAllFromFile = [](QFile &f) {
+            QTextStream in(&f);
+            return in.readAll();
+        };
+
+        // load manual logic (use english if language not found)
+        QString text;
+        if (!manual.open(QFile::ReadOnly | QFile::Text)) {
+            LogW("Manual not found for language %s. Using english as fallback.",
+                    languageStr.toStdString().c_str());
+
+            // use english as fallback
+            QFile enManual(":/tutorial/tutorial_en.html");
+            if (!enManual.open(QFile::ReadOnly | QFile::Text)) {
+                LogE("Engish manual not found. Maybe the location of the manual changed?");
+                text = "No manual found. Please use the online manual instead.";
+            } else {
+                text = readAllFromFile(enManual);
+            }
+        } else {
+            text = readAllFromFile(manual);
+        }
+
+        // replace media content
+        text.replace(QRegExp("SRC=\"([^\"]*)\""), "SRC=\":/tutorial/\\1\"");
+        edit->document()->setDefaultStyleSheet("a { color: #1a5fb4; }");
+        edit->setText(text);
+        // The tutorial is written in black on white, show it on paper.
+        edit->setStyleSheet("QTextBrowser { background: #f4f1ea; color: #111111; }");
+        edit->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
+        QScroller::grabGesture(edit);
+        mPages->addWidget(edit);
     }
 
-    // replace media content
-    text.replace(QRegExp("SRC=\"([^\"]*)\""), "SRC=\":/tutorial/\\1\"");
-    edit->document()->setDefaultStyleSheet("a { color: #1a5fb4; }");
-    edit->setText(text);
-    // The tutorial is written in black on white, show it on paper.
-    edit->setStyleSheet("QTextBrowser { background: #f4f1ea; color: #111111; }");
-    edit->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
-
-    QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Close);
-    mainLayout->addWidget(buttons);
-
-    QObject::connect(buttons, SIGNAL(rejected()), &helpDialog, SLOT(reject()));
-
-    QScroller::grabGesture(edit);
-
-    // show maximized as default
-    helpDialog.showMaximized();
-    helpDialog.exec();
+    mPages->setCurrentIndex(show ? 1 : 0);
+    if (show) {
+        mTutorialBrowser->setFocus();
+    } else {
+        mKeyboardGraphicsView->setFocus();
+    }
+    ui->guideText->setText(QString());
+    updateGuide();
 }
 
 void MainWindow::onManual() {
@@ -1243,6 +1266,12 @@ void MainWindow::updateGuide() {
     const bool paused = mPauseAction && mPauseAction->isChecked();
 
     QString text;
+    if (mActionTutorial && mActionTutorial->isChecked()) {
+        text = tr("Tutorial. Press %1 or the Tutorial button again to go back to the tuner, which keeps running meanwhile.")
+                .arg(keyCap("Esc"));
+        if (ui->guideText->text() != text) {ui->guideText->setText(text);}
+        return;
+    }
     if (paused && (mCurrentMode == MODE_RECORDING || mCurrentMode == MODE_TUNING)) {
         text = (mCurrentMode == MODE_RECORDING)
                 ? tr("Paused: the tuner is not listening, nothing is recorded. Press %1 to listen and record keys.").arg(keyCap("0"))
