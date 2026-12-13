@@ -47,6 +47,7 @@
 class KeyboardGraphicsView;
 class WorkflowStepButton;
 class HeaderTools;
+class HeaderBar;
 
 namespace Ui {
 class MainWindow;
@@ -241,6 +242,7 @@ private:
     QAction *mActionShowGuide = nullptr;
     QAction *mActionTheme = nullptr;
     HeaderTools *mHeaderTools = nullptr;
+    HeaderBar *mHeaderBar = nullptr;
     QAction *mThemeActions[3] = {nullptr, nullptr, nullptr};
     QMenu *mMenuFile = nullptr;
     QMenu *mMenuHelp = nullptr;

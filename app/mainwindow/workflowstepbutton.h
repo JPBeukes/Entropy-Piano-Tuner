@@ -23,7 +23,7 @@
 #include <QAbstractButton>
 
 ///////////////////////////////////////////////////////////////////////////////
-/// \brief One step of the workflow shown in the head of the main window.
+/// \brief One step of the workflow, drawn as a tab in the head of the main window.
 ///
 /// The button shows the number of the step, its name, a line telling how far
 /// this step has come and the key that selects it. The step that is active is

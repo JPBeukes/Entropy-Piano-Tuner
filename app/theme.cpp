@@ -208,7 +208,7 @@ void install() {
 
         // flat buttons in the head of the main window
         "QToolButton#headerButton { background: transparent; border: 1px solid transparent;"
-        "                           border-radius: 6px; padding: 5px 9px; color: %text; }"
+        "                           border-radius: 6px; padding: 3px 7px; color: %text; }"
         "QToolButton#headerButton:hover { background: %raised; border-color: %border; }"
         "QToolButton#headerButton:pressed { background: %border; }"
         "QToolButton#headerButton::menu-indicator { image: none; }"
@@ -219,8 +219,9 @@ void install() {
         "QToolButton#cardButton:hover { border-color: %muted; }"
         "QToolButton#cardButton:checked { background: %bad; border-color: %bad; color: %oncolor; }"
 
-        "QFrame#guideBar { background: %surface; border: 1px solid %border;"
-        "                  border-left: 3px solid %accent; border-radius: 6px; }"
+        // the guide is the top of the page that belongs to the selected tab
+        "QFrame#guideBar { background: %surface; border: 1px solid %border; border-top: none;"
+        "                  border-bottom-left-radius: 6px; border-bottom-right-radius: 6px; }"
         "QLabel#guideText { color: %text; }"
         "QLabel#captionLabel { color: %muted; }"
         "QLabel#bigValue { color: %text; }"

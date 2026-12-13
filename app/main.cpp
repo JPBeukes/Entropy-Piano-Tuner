@@ -153,10 +153,6 @@ int main(int argc, char *argv[])
         // increase run count
         SettingsForQt::getSingleton().increaseApplicationRuns();
 
-        if (qEnvironmentVariableIsEmpty("EPT_NO_STARTUP_SOUND")) {
-            a.playStartupSound();
-        }
-
         // init all components
         a.init();
 
