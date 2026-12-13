@@ -47,10 +47,7 @@ RecordingQualityBar::RecordingQualityBar(QWidget *parent) :
 
     setToolTip(tr("Quality of the recording of the selected key. Aim for a similar quality on all keys."));
 
-    setOrientation(Qt::Vertical);
-    setTextDirection(BottomToTop);
-
-    setSizePolicy(QSizePolicy::Fixed, QSizePolicy::MinimumExpanding);
+    setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     updateValue(0);
 }
 
@@ -60,12 +57,15 @@ RecordingQualityBar::RecordingQualityBar(QWidget *parent) :
 //-----------------------------------------------------------------------------
 
 QSize RecordingQualityBar::minimumSizeHint() const {
-    QFontMetrics fm(fontMetrics());
-    return QSize(fm.height() + 10, fm.horizontalAdvance(text()) + 12);
+    QFont big(font());
+    big.setPointSizeF(big.pointSizeF() * 1.5);
+    const QFontMetrics fm(fontMetrics());
+    const int width = fm.horizontalAdvance(tr("Recording quality")) + fm.horizontalAdvance(tr("Good")) + 24;
+    return QSize(width, fm.height() + QFontMetrics(big).height() + 14 + 8);
 }
 
 QSize RecordingQualityBar::sizeHint() const {
-    return minimumSizeHint();
+    return QSize(minimumSizeHint().width() + 20, minimumSizeHint().height());
 }
 
 
@@ -133,34 +133,53 @@ void RecordingQualityBar::paintEvent(QPaintEvent *) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
 
-    const QRectF track(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5));
-    const qreal radius = 5;
-    const qreal v = static_cast<qreal>(value()) / maximum();
+    const qreal v = qBound<qreal>(0, static_cast<qreal>(value()) / maximum(), 1);
+    const bool measured = v > 0;
 
-    QPainterPath trackPath;
-    trackPath.addRoundedRect(track, radius, radius);
-    painter.fillPath(trackPath, Theme::raised());
+    // verdict in a word and a colour
+    QColor color = Theme::bad();
+    QString verdict = tr("Poor");
+    if (v > 0.66) {color = Theme::good(); verdict = tr("Good");}
+    else if (v > 0.33) {color = Theme::warn(); verdict = tr("Fair");}
 
-    // filling from the bottom, red for poor and green for good recordings
-    QColor fill = Theme::bad();
-    if (v > 0.66) {fill = Theme::good();}
-    else if (v > 0.33) {fill = Theme::warn();}
-    painter.save();
-    painter.setClipPath(trackPath);
-    painter.fillRect(QRectF(track.left(), track.bottom() - track.height() * v, track.width(), track.height() * v), fill);
-    painter.restore();
-    painter.setPen(QPen(Theme::border(), 1));
-    painter.drawPath(trackPath);
-
-    // name of the bar, written upwards
-    painter.translate(rect().center());
-    painter.rotate(-90);
-    const QRect textRect(-height() / 2, -width() / 2, height(), width());
-    const int filled = static_cast<int>(height() * v);      // the bar grows along the rotated x axis
-    painter.setClipRect(QRect(textRect.left() + filled, textRect.top(), textRect.width() - filled, textRect.height()));
+    // first line: name on the left, verdict on the right
+    const QFontMetrics fm(fontMetrics());
     painter.setPen(Theme::textMuted());
-    painter.drawText(textRect, Qt::AlignCenter, text());
-    painter.setClipRect(QRect(textRect.left(), textRect.top(), filled, textRect.height()));
-    painter.setPen(Theme::window());
-    painter.drawText(textRect, Qt::AlignCenter, text());
+    painter.drawText(QRectF(0, 0, width(), fm.height()), Qt::AlignLeft | Qt::AlignVCenter, tr("Recording quality"));
+    if (measured) {
+        painter.setPen(color);
+        painter.drawText(QRectF(0, 0, width(), fm.height()), Qt::AlignRight | Qt::AlignVCenter, verdict);
+    }
+
+    // second line: the number, large
+    QFont big(font());
+    big.setPointSizeF(big.pointSizeF() * 1.5);
+    big.setWeight(QFont::DemiBold);
+    const QFontMetrics bfm(big);
+    const qreal numberTop = fm.height() + 1;
+    painter.setFont(big);
+    painter.setPen(measured ? Theme::text() : Theme::textMuted());
+    const QString number = measured ? QString("%1 %").arg(qRound(v * 100)) : QString("-");
+    painter.drawText(QRectF(0, numberTop, width(), bfm.height()), Qt::AlignLeft | Qt::AlignVCenter, number);
+
+    // bar in ten segments, so that levels can be compared from key to key
+    const qreal barHeight = 12;
+    const qreal barTop = height() - barHeight - 1;
+    const int segments = 10;
+    const qreal gap = 3;
+    const qreal segmentWidth = (width() - gap * (segments - 1)) / segments;
+    painter.setPen(Qt::NoPen);
+    for (int i = 0; i < segments; ++i) {
+        const QRectF segment(i * (segmentWidth + gap), barTop, segmentWidth, barHeight);
+        painter.setBrush(Theme::raised());
+        painter.drawRoundedRect(segment, 3, 3);
+        const qreal share = qBound<qreal>(0, v * segments - i, 1);     // filled part of this segment
+        if (share > 0) {
+            painter.save();
+            painter.setClipRect(QRectF(segment.left(), segment.top(), segment.width() * share, segment.height()));
+            painter.setBrush(color);
+            painter.drawRoundedRect(segment, 3, 3);
+            painter.restore();
+        }
+    }
 }

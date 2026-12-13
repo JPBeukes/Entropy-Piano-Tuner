@@ -52,6 +52,11 @@ GraphicsViewAdapterForQt::GraphicsViewAdapterForQt (QWidget *parent,
     setRenderHints(QPainter::Antialiasing |
                    QPainter::SmoothPixmapTransform |
                    QPainter::HighQualityAntialiasing);
+
+    // the colours live in the items of the scene, draw them again if they change
+    QObject::connect(Theme::Notifier::instance(), &Theme::Notifier::changed, this, [this]() {
+        mDrawer->redraw(true);
+    });
 }
 
 
@@ -252,10 +257,10 @@ QPen GraphicsViewAdapterForQt::getPen(PenType penType, bool cosmetic) const {
         pen = QPen(QBrush(Theme::warn()), 2);
         break;
     case PEN_MEDIUM_MAGENTA:
-        pen = QPen(QBrush(QColor(0xe0, 0x7c, 0xf0)), 2);
+        pen = QPen(QBrush(Theme::overpull()), 2);
         break;
     case PEN_THIN_MAGENTA:
-        pen = QPen(QBrush(QColor(0xe0, 0x7c, 0xf0)), 1);
+        pen = QPen(QBrush(Theme::overpull()), 1);
         break;
     case PEN_THIN_RED:
         pen = QPen(QBrush(Theme::bad()), 1);

@@ -21,18 +21,30 @@
 #define THEME_H
 
 #include <QColor>
+#include <QIcon>
+#include <QObject>
 #include <QString>
 
+class QAction;
 class QApplication;
 class QKeySequence;
 
 ///////////////////////////////////////////////////////////////////////////////
-/// \brief Single place for the colours and the look of the application.
+/// \brief Single place for the colours, the icons and the look of the
+///        application.
 ///
-/// Every widget that paints itself takes its colours from here, so the
-/// look can be changed without touching the widgets.
+/// Every widget that paints itself takes its colours from here. There is a
+/// light and a dark set of colours. The user chooses one of them or lets the
+/// program follow the setting of the system.
 ///////////////////////////////////////////////////////////////////////////////
 namespace Theme {
+
+/// What the user chose
+enum Mode {
+    MODE_SYSTEM = 0,    ///< Follow the appearance of the system
+    MODE_LIGHT,
+    MODE_DARK,
+};
 
 // surfaces
 QColor window();        ///< Window background
@@ -46,6 +58,8 @@ QColor gridStrong();    ///< Emphasised graph lines (e.g. the zero line)
 // text
 QColor text();          ///< Primary text
 QColor textMuted();     ///< Secondary text
+QColor textDisabled();  ///< Text of disabled controls
+QColor onColor();       ///< Text and symbols on top of accent(), good() and bad()
 
 // meaning
 QColor accent();        ///< Brass accent: selection and the current step
@@ -53,19 +67,59 @@ QColor good();          ///< Recorded, in tune, done
 QColor warn();          ///< Close, needs attention
 QColor bad();           ///< Recording, far off, error
 QColor info();          ///< Measured data
+QColor overpull();      ///< Overpull markers
 
 // piano keys
 QColor keyWhite();
 QColor keyBlack();
 
-/// Install style, palette and style sheet on the application.
+/// Install style, palette and style sheet using the stored choice of the user.
 void apply(QApplication &app);
+
+Mode mode();                ///< The choice of the user
+void setMode(Mode mode);    ///< Change and store the choice, then restyle everything
+void cycleMode();           ///< System, light, dark, system, ...
+bool isDark();              ///< Is the dark set of colours in use right now?
+QString modeName(Mode mode);///< Translated name of a mode
+
+/// Check whether the system switched between light and dark (if followed).
+void followSystem();
+
+/// Counts the changes of the colours, for caches of painted things.
+int generation();
+
+/// Symbols drawn in the colours of the theme
+enum Icon {
+    ICON_OPEN, ICON_SAVE, ICON_PIANO_DATA, ICON_GRAPHS, ICON_OPTIONS, ICON_TUTORIAL,
+    ICON_SHORTCUTS, ICON_THEME, ICON_MICROPHONE, ICON_SPEAKER, ICON_RECALIBRATE,
+    ICON_PLAY, ICON_STOP,
+};
+QIcon icon(Icon icon);
+
+/// Give an action an icon that follows the theme.
+void setIcon(QAction *action, Icon icon);
 
 /// A key cap such as "Tab" or "1" as rich text for use in labels.
 QString keyCap(const QString &key);
 
 /// The key caps of a shortcut in the notation of the platform.
 QString keyCaps(const QKeySequence &sequence);
+
+///////////////////////////////////////////////////////////////////////////////
+/// \brief Tells widgets that the colours changed.
+///
+/// Widgets that keep colours in scene items or rich text connect to
+/// changed() and rebuild these.
+///////////////////////////////////////////////////////////////////////////////
+class Notifier : public QObject
+{
+    Q_OBJECT
+public:
+    static Notifier *instance();
+    void notify() {emit changed();}
+signals:
+    void changed();
+};
 
 }  // namespace Theme
 

@@ -86,7 +86,8 @@ SignalAnalyzerGroupBox::SignalAnalyzerGroupBox(QWidget *parent) :
     labelsLayout->addStretch();
 
     RecordingQualityBar *qualityBar = new RecordingQualityBar(this);
-    mainLayout->addWidget(qualityBar);
+    mainLayout->addSpacing(6);
+    mainLayout->addWidget(qualityBar, 0, Qt::AlignVCenter);
 
     // set whats this texts
     mKeyLabel->setWhatsThis(tr("This label displays the current selected key."));

@@ -44,22 +44,22 @@ RecordingStatusGraphicsView::RecordingStatusGraphicsView(QWidget *parent)
     setScene(&mScene);
 
     // recording: filled red dot
-    mRecordItems.push_back(mScene.addEllipse(-40, -40, 80, 80, QPen(Qt::NoPen), QBrush(Theme::bad())));
+    mRecordDot = mScene.addEllipse(-40, -40, 80, 80, QPen(Qt::NoPen));
+    mRecordItems.push_back(mRecordDot);
 
     // waiting for a keystroke: ring, green while listening and grey otherwise
-    mReadyRing = mScene.addEllipse(-38, -38, 76, 76, QPen(Theme::textMuted(), 9), QBrush(Qt::NoBrush));
+    mReadyRing = mScene.addEllipse(-38, -38, 76, 76);
     mPauseItems.push_back(mReadyRing);
 
     // analysing: rotating blue arc
     QPainterPath path;
     path.arcMoveTo(-38, -38, 76, 76, 0);
     path.arcTo(-38, -38, 76, 76, 0, 360);
-    QConicalGradient gradient(0, 0, 0);
-    QColor arc(Theme::info());
-    gradient.setColorAt(0, arc);
-    arc.setAlpha(0);
-    gradient.setColorAt(1, arc);
-    mProgressItems.push_back(mScene.addPath(path, QPen(QBrush(gradient), 9, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin)));
+    mProgressArc = mScene.addPath(path);
+    mProgressItems.push_back(mProgressArc);
+
+    applyTheme();
+    QObject::connect(Theme::Notifier::instance(), &Theme::Notifier::changed, this, [this]() {applyTheme();});
 
     QObject::connect(&mProgressTimer, SIGNAL(timeout()), this, SLOT(onProcess()));
 
@@ -108,8 +108,8 @@ void RecordingStatusGraphicsView::handleMessage(MessagePtr m) {
     }
     case Message::MSG_MODE_CHANGED: {
         auto mmc(std::static_pointer_cast<MessageModeChanged>(m));
-        const bool listening = mmc->getMode() == MODE_RECORDING || mmc->getMode() == MODE_TUNING;
-        mReadyRing->setPen(QPen(listening ? Theme::good() : Theme::textMuted(), 9));
+        mListening = mmc->getMode() == MODE_RECORDING || mmc->getMode() == MODE_TUNING;
+        applyTheme();
         break;
     }
     case Message::MSG_RECORDING_STARTED:
@@ -121,6 +121,18 @@ void RecordingStatusGraphicsView::handleMessage(MessagePtr m) {
     default:
         break;
     }
+}
+
+void RecordingStatusGraphicsView::applyTheme() {
+    mRecordDot->setBrush(QBrush(Theme::bad()));
+    mReadyRing->setPen(QPen(mListening ? Theme::good() : Theme::textMuted(), 9));
+    mReadyRing->setBrush(Qt::NoBrush);
+    QConicalGradient gradient(0, 0, 0);
+    QColor arc(Theme::info());
+    gradient.setColorAt(0, arc);
+    arc.setAlpha(0);
+    gradient.setColorAt(1, arc);
+    mProgressArc->setPen(QPen(QBrush(gradient), 9, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
 }
 
 void RecordingStatusGraphicsView::setItemVisible(const std::vector<QGraphicsItem*> &items, bool visible) {

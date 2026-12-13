@@ -63,11 +63,11 @@ public:
     static const qreal KEY_WHITE_KEY_SIZE;                      ///< Size of a white key (a bit bigger than KEY_WIDTH)
 
     // color constants
-    static const QColor KEY_PRELIMINARY_COLOR;                  ///< Color of the preliminary key
-    static const QColor KEY_SELECTED_RECORDED_COLOR;            ///< Color of the selected key if it is recorded
-    static const QColor KEY_SELECTED_UNRECORDED_COLOR;          ///< Color of the selected key if it is not recorded
+    static QColor keyPreliminaryColor();                             ///< Color of the preliminary key
+    static QColor keySelectedRecordedColor();                    ///< Color of the selected key if it is recorded
+    static QColor keySelectedUnrecordedColor();                  ///< Color of the selected key if it is not recorded
     static const qreal KEY_FORCED_FACTOR;                       ///< Color scaling if the key is forced
-    static const QColor KEY_PRELIMINARY_AND_SELECTED_COLOR;     ///< Color if the preliminary key equates the selected key
+    static QColor keyPreliminaryAndSelectedColor();          ///< Color if the preliminary key equates the selected key
 
     static const int NO_KEY = -1;                               ///< No key selection constant
 
@@ -338,6 +338,9 @@ public slots:
     ///
     ///////////////////////////////////////////////////////////////////////////////
     void deselectKey(bool notifyListeners = true);
+
+    /// \brief Rebuild the keyboard in the current colours of the theme.
+    void applyTheme();
 
     /// \brief Select the lowest key.
     void selectFirst();

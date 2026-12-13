@@ -19,38 +19,115 @@
 
 #include "theme.h"
 
+#include <QAction>
 #include <QApplication>
+#include <QCoreApplication>
 #include <QKeySequence>
+#include <QPainter>
+#include <QPainterPath>
 #include <QPalette>
+#include <QSettings>
 #include <QStyleFactory>
+#include <QList>
+#include <QPointer>
+#include <QEvent>
+#include <QWidget>
+#include <QWindow>
+
+#ifdef Q_OS_MACOS
+#include "platforms/osx/osxnativewrapper.h"
+#endif
 
 namespace Theme {
 
-QColor window()     {return QColor(0x15, 0x17, 0x1c);}
-QColor surface()    {return QColor(0x1d, 0x20, 0x27);}
-QColor raised()     {return QColor(0x29, 0x2d, 0x37);}
-QColor border()     {return QColor(0x35, 0x3a, 0x46);}
-QColor gridFaint()  {return QColor(0x26, 0x2a, 0x33);}
-QColor grid()       {return QColor(0x31, 0x36, 0x41);}
-QColor gridStrong() {return QColor(0x6e, 0x76, 0x86);}
+namespace {
 
-QColor text()       {return QColor(0xec, 0xe8, 0xdf);}
-QColor textMuted()  {return QColor(0x9a, 0xa1, 0xae);}
+struct Colors {
+    QColor window, surface, raised, border, gridFaint, grid, gridStrong;
+    QColor text, textMuted, textDisabled, onColor;
+    QColor accent, good, warn, bad, info, overpull;
+    QColor keyWhite, keyBlack, keyCap;
+};
 
-QColor accent()     {return QColor(0xe3, 0xb3, 0x5c);}
-QColor good()       {return QColor(0x4f, 0xc8, 0x8d);}
-QColor warn()       {return QColor(0xf2, 0xa3, 0x3c);}
-QColor bad()        {return QColor(0xf0, 0x62, 0x62);}
-QColor info()       {return QColor(0x62, 0xad, 0xf2);}
+const Colors DARK = {
+    QColor(0x15, 0x17, 0x1c), QColor(0x1d, 0x20, 0x27), QColor(0x29, 0x2d, 0x37), QColor(0x35, 0x3a, 0x46),
+    QColor(0x26, 0x2a, 0x33), QColor(0x31, 0x36, 0x41), QColor(0x6e, 0x76, 0x86),
+    QColor(0xec, 0xe8, 0xdf), QColor(0x9a, 0xa1, 0xae), QColor(0x6a, 0x70, 0x7c), QColor(0x15, 0x17, 0x1c),
+    QColor(0xe3, 0xb3, 0x5c), QColor(0x4f, 0xc8, 0x8d), QColor(0xf2, 0xa3, 0x3c), QColor(0xf0, 0x62, 0x62),
+    QColor(0x62, 0xad, 0xf2), QColor(0xe0, 0x7c, 0xf0),
+    QColor(0xf1, 0xed, 0xe4), QColor(0x0e, 0x0f, 0x12), QColor(0x3a, 0x3f, 0x4c),
+};
 
-QColor keyWhite()   {return QColor(0xf1, 0xed, 0xe4);}
-QColor keyBlack()   {return QColor(0x0e, 0x0f, 0x12);}
+const Colors LIGHT = {
+    QColor(0xf2, 0xf0, 0xeb), QColor(0xff, 0xff, 0xff), QColor(0xe9, 0xe6, 0xdf), QColor(0xcf, 0xcb, 0xc1),
+    QColor(0xef, 0xed, 0xe8), QColor(0xdd, 0xd9, 0xd0), QColor(0x8b, 0x90, 0x9a),
+    QColor(0x1e, 0x20, 0x25), QColor(0x62, 0x68, 0x74), QColor(0xa4, 0xa8, 0xb0), QColor(0xff, 0xff, 0xff),
+    QColor(0xa9, 0x74, 0x0e), QColor(0x1b, 0x96, 0x5b), QColor(0xd0, 0x7a, 0x1c), QColor(0xd2, 0x40, 0x40),
+    QColor(0x2a, 0x78, 0xcc), QColor(0xb0, 0x3f, 0xc4),
+    QColor(0xfb, 0xfa, 0xf7), QColor(0x1a, 0x1b, 0x1f), QColor(0xdd, 0xd9, 0xd0),
+};
 
-void apply(QApplication &app) {
-    // Fusion looks the same on every platform and follows the palette.
-    if (QStyle *fusion = QStyleFactory::create("Fusion")) {
-        app.setStyle(fusion);
+Mode gMode = MODE_SYSTEM;
+bool gDark = true;
+int gGeneration = 0;
+QApplication *gApp = nullptr;
+QList<QPointer<QAction> > gIconActions;
+
+const Colors &c() {return gDark ? DARK : LIGHT;}
+
+bool systemIsDark() {
+#ifdef Q_OS_MACOS
+    return osxSystemIsDark();
+#else
+    // the palette of the platform, not the one installed by this theme
+    static const bool dark = QApplication::style()
+            ? QApplication::style()->standardPalette().color(QPalette::Window).lightness() < 128 : false;
+    return dark;
+#endif
+}
+
+bool resolveDark() {
+    switch (gMode) {
+    case MODE_LIGHT: return false;
+    case MODE_DARK:  return true;
+    default:         return systemIsDark();
     }
+}
+
+/// Give the title bar of a window the colour of the window (macOS only).
+void blendTitleBar(QWidget *widget) {
+#ifdef Q_OS_MACOS
+    if (!widget || !widget->isWindow() || !widget->windowHandle()) {return;}
+    const Qt::WindowType type = widget->windowType();
+    if (type != Qt::Window && type != Qt::Dialog) {return;}     // not for menus, tool tips and the like
+    const QColor color = window();
+    osxBlendTitleBar(reinterpret_cast<void*>(widget->winId()), color.redF(), color.greenF(), color.blueF());
+#else
+    Q_UNUSED(widget);
+#endif
+}
+
+/// Styles the title bar of every window when it is shown.
+class TitleBarStyler : public QObject
+{
+public:
+    using QObject::QObject;
+protected:
+    bool eventFilter(QObject *object, QEvent *event) override {
+        if (event->type() == QEvent::Show && object->isWidgetType()) {
+            blendTitleBar(static_cast<QWidget*>(object));
+        }
+        return false;
+    }
+};
+
+void install() {
+    if (!gApp) {return;}
+
+#ifdef Q_OS_MACOS
+    // title bars and native dialogs follow the choice as well
+    osxSetAppearance(gMode == MODE_SYSTEM ? 0 : (gDark ? 2 : 1));
+#endif
 
     QPalette p;
     p.setColor(QPalette::Window, window());
@@ -63,21 +140,21 @@ void apply(QApplication &app) {
     p.setColor(QPalette::PlaceholderText, textMuted());
     p.setColor(QPalette::Button, raised());
     p.setColor(QPalette::ButtonText, text());
-    p.setColor(QPalette::BrightText, Qt::white);
+    p.setColor(QPalette::BrightText, gDark ? Qt::white : Qt::black);
     p.setColor(QPalette::Link, accent());
     p.setColor(QPalette::LinkVisited, accent().darker(120));
     p.setColor(QPalette::Highlight, accent());
-    p.setColor(QPalette::HighlightedText, window());
-    p.setColor(QPalette::Light, border().lighter(130));
+    p.setColor(QPalette::HighlightedText, onColor());
+    p.setColor(QPalette::Light, gDark ? border().lighter(130) : QColor(Qt::white));
     p.setColor(QPalette::Midlight, border());
     p.setColor(QPalette::Mid, border());
-    p.setColor(QPalette::Dark, window().darker(130));
-    p.setColor(QPalette::Shadow, Qt::black);
+    p.setColor(QPalette::Dark, gDark ? window().darker(130) : border().darker(125));
+    p.setColor(QPalette::Shadow, gDark ? QColor(Qt::black) : QColor(0x70, 0x70, 0x70));
     for (QPalette::ColorRole role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText}) {
-        p.setColor(QPalette::Disabled, role, QColor(0x6a, 0x70, 0x7c));
+        p.setColor(QPalette::Disabled, role, textDisabled());
     }
     p.setColor(QPalette::Disabled, QPalette::Highlight, border());
-    app.setPalette(p);
+    gApp->setPalette(p);
 
     const QString css = QString(
         "QToolTip { background: %raised; color: %text; border: 1px solid %border; padding: 5px 7px; }"
@@ -91,7 +168,7 @@ void apply(QApplication &app) {
         "QMenu { background: %surface; border: 1px solid %border; padding: 4px; }"
         "QMenu::item { padding: 5px 22px 5px 22px; border-radius: 4px; }"
         "QMenu::item:selected { background: %raised; }"
-        "QMenu::item:disabled { color: #6a707c; }"
+        "QMenu::item:disabled { color: %disabled; }"
         "QMenu::separator { height: 1px; background: %border; margin: 4px 8px; }"
 
         "QStatusBar { background: %window; color: %muted; border-top: 1px solid %border; }"
@@ -112,7 +189,7 @@ void apply(QApplication &app) {
 
         // flat buttons in the head of the main window
         "QToolButton#headerButton { background: transparent; border: 1px solid transparent;"
-        "                           border-radius: 6px; padding: 5px 10px; color: %text; }"
+        "                           border-radius: 6px; padding: 5px 9px; color: %text; }"
         "QToolButton#headerButton:hover { background: %raised; border-color: %border; }"
         "QToolButton#headerButton:pressed { background: %border; }"
         "QToolButton#headerButton::menu-indicator { image: none; }"
@@ -121,7 +198,7 @@ void apply(QApplication &app) {
         "QToolButton#cardButton { background: %raised; border: 1px solid %border;"
         "                         border-radius: 6px; padding: 4px 9px; color: %text; }"
         "QToolButton#cardButton:hover { border-color: %muted; }"
-        "QToolButton#cardButton:checked { background: %bad; border-color: %bad; color: %window; }"
+        "QToolButton#cardButton:checked { background: %bad; border-color: %bad; color: %oncolor; }"
 
         "QFrame#guideBar { background: %surface; border: 1px solid %border;"
         "                  border-left: 3px solid %accent; border-radius: 6px; }"
@@ -135,19 +212,279 @@ void apply(QApplication &app) {
         .replace("%border", border().name())
         .replace("%text", text().name())
         .replace("%muted", textMuted().name())
+        .replace("%disabled", textDisabled().name())
+        .replace("%oncolor", onColor().name())
         .replace("%accent", accent().name())
         .replace("%bad", bad().name());
-    app.setStyleSheet(css);
+    gApp->setStyleSheet(css);
+
+    for (QWidget *widget : QApplication::topLevelWidgets()) {
+        blendTitleBar(widget);
+    }
+
+    // icons are drawn in the colours of the theme
+    for (const QPointer<QAction> &action : gIconActions) {
+        if (action) {
+            action->setIcon(icon(static_cast<Icon>(action->property("eptIcon").toInt())));
+        }
+    }
 }
+
+void restyle() {
+    ++gGeneration;
+    install();
+    Notifier::instance()->notify();
+}
+
+}  // namespace
+
+QColor window()       {return c().window;}
+QColor surface()      {return c().surface;}
+QColor raised()       {return c().raised;}
+QColor border()       {return c().border;}
+QColor gridFaint()    {return c().gridFaint;}
+QColor grid()         {return c().grid;}
+QColor gridStrong()   {return c().gridStrong;}
+QColor text()         {return c().text;}
+QColor textMuted()    {return c().textMuted;}
+QColor textDisabled() {return c().textDisabled;}
+QColor onColor()      {return c().onColor;}
+QColor accent()       {return c().accent;}
+QColor good()         {return c().good;}
+QColor warn()         {return c().warn;}
+QColor bad()          {return c().bad;}
+QColor info()         {return c().info;}
+QColor overpull()     {return c().overpull;}
+QColor keyWhite()     {return c().keyWhite;}
+QColor keyBlack()     {return c().keyBlack;}
+
+void apply(QApplication &app) {
+    gApp = &app;
+
+    // Fusion looks the same on every platform and follows the palette.
+    if (QStyle *fusion = QStyleFactory::create("Fusion")) {
+        app.setStyle(fusion);
+    }
+
+    // dark is the look the program was designed in, so it is the default
+    QSettings settings;
+    gMode = static_cast<Mode>(qBound(0, settings.value("appearance/theme", MODE_DARK).toInt(), static_cast<int>(MODE_DARK)));
+    // developer switch for pictures of the interface: EPT_THEME=light or dark
+    const QByteArray forced = qgetenv("EPT_THEME").toLower();
+    if (forced == "light") {gMode = MODE_LIGHT;}
+    else if (forced == "dark") {gMode = MODE_DARK;}
+
+    gDark = resolveDark();
+    app.installEventFilter(new TitleBarStyler(&app));
+    install();
+}
+
+Mode mode() {return gMode;}
+
+void setMode(Mode mode) {
+    gMode = mode;
+    QSettings settings;
+    settings.setValue("appearance/theme", static_cast<int>(mode));
+    gDark = resolveDark();
+    restyle();
+}
+
+void cycleMode() {
+    setMode(static_cast<Mode>((gMode + 1) % 3));
+}
+
+bool isDark() {return gDark;}
+
+QString modeName(Mode mode) {
+    switch (mode) {
+    case MODE_LIGHT: return QCoreApplication::translate("Theme", "Light");
+    case MODE_DARK:  return QCoreApplication::translate("Theme", "Dark");
+    default:         return QCoreApplication::translate("Theme", "System");
+    }
+}
+
+void followSystem() {
+    if (gMode != MODE_SYSTEM) {return;}
+    const bool dark = resolveDark();
+    if (dark != gDark) {
+        gDark = dark;
+        restyle();
+    }
+}
+
+int generation() {return gGeneration;}
+
+//-----------------------------------------------------------------------------
+//                                  Icons
+//-----------------------------------------------------------------------------
+
+namespace {
+
+/// Draw one symbol into a box of 20 x 20 units.
+void drawIcon(QPainter &p, Icon id, const QColor &color, bool crossedOut) {
+    QPen pen(color, 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+    p.setPen(pen);
+    p.setBrush(Qt::NoBrush);
+
+    switch (id) {
+    case ICON_OPEN: {           // folder
+        QPolygonF folder;
+        folder << QPointF(2.5, 5) << QPointF(8, 5) << QPointF(9.8, 7.2) << QPointF(17.5, 7.2)
+               << QPointF(17.5, 15.5) << QPointF(2.5, 15.5);
+        p.drawPolygon(folder);
+        break;
+    }
+    case ICON_SAVE:             // arrow into a tray
+        p.drawLine(QPointF(10, 3), QPointF(10, 12));
+        p.drawPolyline(QPolygonF() << QPointF(6.5, 8.5) << QPointF(10, 12) << QPointF(13.5, 8.5));
+        p.drawPolyline(QPolygonF() << QPointF(3, 13) << QPointF(3, 16.5) << QPointF(17, 16.5) << QPointF(17, 13));
+        break;
+    case ICON_PIANO_DATA:       // sheet of paper
+        p.drawRoundedRect(QRectF(4.5, 2.5, 11, 15), 1.5, 1.5);
+        for (qreal y : {7.0, 10.0, 13.0}) {p.drawLine(QPointF(7.2, y), QPointF(12.8, y));}
+        break;
+    case ICON_GRAPHS:           // axes with a curve
+        p.drawPolyline(QPolygonF() << QPointF(3, 3) << QPointF(3, 17) << QPointF(17, 17));
+        p.drawPolyline(QPolygonF() << QPointF(5.8, 13) << QPointF(9, 8.5) << QPointF(12, 11) << QPointF(16.5, 5));
+        break;
+    case ICON_OPTIONS: {        // three sliders
+        const QPointF knobs[3] = {QPointF(7, 5), QPointF(13, 10), QPointF(8, 15)};
+        for (const QPointF &knob : knobs) {
+            p.drawLine(QPointF(3, knob.y()), QPointF(knob.x() - 2.2, knob.y()));
+            p.drawLine(QPointF(knob.x() + 2.2, knob.y()), QPointF(17, knob.y()));
+            p.drawEllipse(knob, 2.0, 2.0);
+        }
+        break;
+    }
+    case ICON_TUTORIAL: {       // open book
+        p.drawLine(QPointF(10, 5.5), QPointF(10, 16.5));
+        QPainterPath left;
+        left.moveTo(10, 5.5);
+        left.cubicTo(8, 3.8, 5, 3.6, 2.5, 4.2);
+        left.lineTo(2.5, 15.2);
+        left.cubicTo(5, 14.6, 8, 14.8, 10, 16.5);
+        p.drawPath(left);
+        QPainterPath right;
+        right.moveTo(10, 5.5);
+        right.cubicTo(12, 3.8, 15, 3.6, 17.5, 4.2);
+        right.lineTo(17.5, 15.2);
+        right.cubicTo(15, 14.6, 12, 14.8, 10, 16.5);
+        p.drawPath(right);
+        break;
+    }
+    case ICON_SHORTCUTS:        // computer keyboard
+        p.drawRoundedRect(QRectF(2, 5, 16, 10), 2, 2);
+        p.setPen(QPen(color, 1.7, Qt::SolidLine, Qt::RoundCap));
+        for (qreal x : {5.5, 8.5, 11.5, 14.5}) {p.drawPoint(QPointF(x, 8.4));}
+        p.drawLine(QPointF(6.5, 11.8), QPointF(13.5, 11.8));
+        break;
+    case ICON_THEME: {          // circle, half filled
+        p.drawEllipse(QPointF(10, 10), 6.8, 6.8);
+        QPainterPath half;
+        half.moveTo(10, 3.2);
+        half.arcTo(QRectF(3.2, 3.2, 13.6, 13.6), 90, -180);
+        half.closeSubpath();
+        p.fillPath(half, color);
+        break;
+    }
+    case ICON_MICROPHONE: {
+        p.drawRoundedRect(QRectF(7.5, 2.5, 5, 9), 2.5, 2.5);
+        QPainterPath holder;
+        holder.arcMoveTo(QRectF(5, 4.5, 10, 10), 180);
+        holder.arcTo(QRectF(5, 4.5, 10, 10), 180, 180);
+        p.drawPath(holder);
+        p.drawLine(QPointF(10, 14.5), QPointF(10, 17.5));
+        p.drawLine(QPointF(7, 17.5), QPointF(13, 17.5));
+        break;
+    }
+    case ICON_SPEAKER: {
+        QPolygonF body;
+        body << QPointF(3, 8) << QPointF(6, 8) << QPointF(10, 4.5) << QPointF(10, 15.5) << QPointF(6, 12) << QPointF(3, 12);
+        p.drawPolygon(body);
+        if (!crossedOut) {
+            QPainterPath wave;
+            wave.arcMoveTo(QRectF(8.5, 6, 7, 8), -50);
+            wave.arcTo(QRectF(8.5, 6, 7, 8), -50, 100);
+            p.drawPath(wave);
+        }
+        break;
+    }
+    case ICON_RECALIBRATE: {    // circular arrow
+        const QRectF circle(4, 4, 12, 12);
+        QPainterPath arc;
+        arc.arcMoveTo(circle, 50);
+        arc.arcTo(circle, 50, 285);
+        p.drawPath(arc);
+        p.drawPolyline(QPolygonF() << QPointF(13.6, 1.8) << QPointF(13.9, 5.4) << QPointF(10.4, 5.9));
+        break;
+    }
+    case ICON_PLAY: {
+        QPolygonF triangle;
+        triangle << QPointF(6, 4) << QPointF(16, 10) << QPointF(6, 16);
+        p.setBrush(color);
+        p.drawPolygon(triangle);
+        break;
+    }
+    case ICON_STOP:
+        p.setBrush(color);
+        p.drawRoundedRect(QRectF(5, 5, 10, 10), 1.5, 1.5);
+        break;
+    }
+
+    if (crossedOut) {
+        p.setPen(pen);
+        p.drawLine(QPointF(3.5, 3.5), QPointF(16.5, 16.5));
+    }
+}
+
+QPixmap iconPixmap(Icon id, const QColor &color, bool crossedOut) {
+    const int scale = 3;        // sharp on displays of high density
+    QPixmap pixmap(20 * scale, 20 * scale);
+    pixmap.fill(Qt::transparent);
+    QPainter p(&pixmap);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.scale(scale, scale);
+    drawIcon(p, id, color, crossedOut);
+    p.end();
+    pixmap.setDevicePixelRatio(scale);
+    return pixmap;
+}
+
+}  // namespace
+
+QIcon icon(Icon id) {
+    QIcon result;
+    result.addPixmap(iconPixmap(id, text(), false), QIcon::Normal, QIcon::Off);
+    result.addPixmap(iconPixmap(id, textDisabled(), false), QIcon::Disabled, QIcon::Off);
+    // checked: used by the mute buttons, which turn red
+    const bool mutes = (id == ICON_MICROPHONE || id == ICON_SPEAKER);
+    result.addPixmap(iconPixmap(id, mutes ? onColor() : text(), mutes), QIcon::Normal, QIcon::On);
+    return result;
+}
+
+void setIcon(QAction *action, Icon id) {
+    action->setProperty("eptIcon", static_cast<int>(id));
+    action->setIcon(icon(id));
+    gIconActions.append(QPointer<QAction>(action));
+}
+
+//-----------------------------------------------------------------------------
+//                                Key caps
+//-----------------------------------------------------------------------------
 
 QString keyCap(const QString &key) {
     return QString("<span style=\"background-color:%1; color:%2;\">&nbsp;%3&nbsp;</span>")
-            .arg(raised().lighter(130).name(), text().name(), key.toHtmlEscaped());
+            .arg(c().keyCap.name(), text().name(), key.toHtmlEscaped());
 }
 
 QString keyCaps(const QKeySequence &sequence) {
     if (sequence.isEmpty()) {return QString();}
     return keyCap(sequence.toString(QKeySequence::NativeText));
+}
+
+Notifier *Notifier::instance() {
+    static Notifier notifier;
+    return &notifier;
 }
 
 }  // namespace Theme

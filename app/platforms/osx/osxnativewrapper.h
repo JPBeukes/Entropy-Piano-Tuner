@@ -23,4 +23,14 @@
 void osxDisableScreensaver();
 void osxReleaseScreensaverLock();
 
+/// Is the dark appearance selected in the settings of the system?
+bool osxSystemIsDark();
+
+/// Appearance of title bars and native dialogs: 0 follows the system, 1 is light, 2 is dark.
+void osxSetAppearance(int appearance);
+
+/// Let the title bar of a window take the given background colour, so that it
+/// blends into the contents. nsView is the native view of a top level widget.
+void osxBlendTitleBar(void *nsView, double red, double green, double blue);
+
 #endif  // OSXNATIVEWRAPPER_H

@@ -56,6 +56,8 @@
 #endif
 
 #include <QActionGroup>
+#include <QHBoxLayout>
+#include <QResizeEvent>
 #include <QMenu>
 #include <QMenuBar>
 #include <QLabel>
@@ -78,6 +80,86 @@
 #include "displaysize.h"
 
 const int MAX_NUMBER_OF_INVALID_RECORDINGS_BEFORE_USER_INFORMATION = 3;
+
+///////////////////////////////////////////////////////////////////////////////
+/// \brief The tool buttons on the right of the head of the window.
+///
+/// The buttons show a symbol and their name. If the window is too narrow
+/// for the names, only the symbols remain (the names are in the tool tips).
+///////////////////////////////////////////////////////////////////////////////
+class HeaderTools : public QWidget
+{
+public:
+    HeaderTools(QWidget *parent) : QWidget(parent) {
+        mLayout = new QHBoxLayout(this);
+        mLayout->setMargin(0);
+        mLayout->setSpacing(2);
+        mLayout->addStretch(1);     // keeps the buttons together on the right
+        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    }
+
+    void addAction(QAction *action) {
+        QToolButton *button = new QToolButton(this);
+        button->setObjectName("headerButton");
+        button->setDefaultAction(action);
+        button->setIconSize(QSize(17, 17));
+        button->setFocusPolicy(Qt::NoFocus);
+        button->setCursor(Qt::PointingHandCursor);
+        mLayout->addWidget(button);
+        mButtons.append(button);
+        mMeasured = false;
+    }
+
+    /// Call when the names or the style of the buttons changed.
+    void remeasure() {
+        mMeasured = false;
+        updateGeometry();
+        adapt();
+    }
+
+    QSize sizeHint() const override {measure(); return QSize(mTextWidth, mHeight);}
+    QSize minimumSizeHint() const override {measure(); return QSize(mIconWidth, mHeight);}
+
+protected:
+    void resizeEvent(QResizeEvent *event) override {
+        QWidget::resizeEvent(event);
+        adapt();
+    }
+
+private:
+    void setStyle(Qt::ToolButtonStyle style) const {
+        for (QToolButton *button : mButtons) {button->setToolButtonStyle(style);}
+    }
+
+    void measure() const {
+        if (mMeasured) {return;}
+        mMeasured = true;
+        const Qt::ToolButtonStyle current = mButtons.isEmpty() ? Qt::ToolButtonTextBesideIcon : mButtons.first()->toolButtonStyle();
+        int spacing = mLayout->spacing() * qMax(0, mButtons.size() - 1);
+        mTextWidth = mIconWidth = spacing;
+        mHeight = 0;
+        setStyle(Qt::ToolButtonTextBesideIcon);
+        for (QToolButton *button : mButtons) {
+            mTextWidth += button->sizeHint().width();
+            mHeight = qMax(mHeight, button->sizeHint().height());
+        }
+        setStyle(Qt::ToolButtonIconOnly);
+        for (QToolButton *button : mButtons) {mIconWidth += button->sizeHint().width();}
+        setStyle(current);
+    }
+
+    void adapt() {
+        measure();
+        setStyle(width() >= mTextWidth ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly);
+    }
+
+    QHBoxLayout *mLayout;
+    QList<QToolButton*> mButtons;
+    mutable bool mMeasured = false;
+    mutable int mTextWidth = 0;
+    mutable int mIconWidth = 0;
+    mutable int mHeight = 0;
+};
 
 MainWindow::MainWindow(QWidget *parent) :
     QMainWindow(parent),
@@ -344,6 +426,19 @@ void MainWindow::createActionsAndMenus() {
     mActionShowGuide->setCheckable(true);
     mActionShowGuide->setChecked(true);
     connect(mActionShowGuide, SIGNAL(toggled(bool)), this, SLOT(onShowGuide(bool)));
+    QAction *actionSwitchTheme = mActionTheme = add(menuView, tr("Switch theme"), keys(QKeySequence(Qt::Key_T)), this, SLOT(onCycleTheme()),
+                                     tr("Switch between the appearance of the system, light and dark"));
+    Theme::setIcon(actionSwitchTheme, Theme::ICON_THEME);
+    QMenu *menuTheme = menuView->addMenu(tr("Theme"));
+    QActionGroup *themeGroup = new QActionGroup(this);
+    for (Theme::Mode mode : {Theme::MODE_SYSTEM, Theme::MODE_LIGHT, Theme::MODE_DARK}) {
+        QAction *action = menuTheme->addAction(Theme::modeName(mode));
+        action->setCheckable(true);
+        action->setChecked(Theme::mode() == mode);
+        themeGroup->addAction(action);
+        connect(action, &QAction::triggered, this, [mode]() {Theme::setMode(mode);});
+        mThemeActions[mode] = action;
+    }
     add(menuView, tr("Full screen"), keys(QKeySequence(Qt::Key_F), QKeySequence(Qt::Key_F11), QKeySequence::FullScreen),
         this, SLOT(onToggleFullscreen()));
 
@@ -414,24 +509,58 @@ void MainWindow::createActionsAndMenus() {
         }
     }
 
+    Theme::setIcon(mActionOpen, Theme::ICON_OPEN);
+    Theme::setIcon(mActionSave, Theme::ICON_SAVE);
+    Theme::setIcon(mActionEditPianoDataSheet, Theme::ICON_PIANO_DATA);
+    Theme::setIcon(mActionGraphs, Theme::ICON_GRAPHS);
+    Theme::setIcon(mActionOptions, Theme::ICON_OPTIONS);
+    Theme::setIcon(mActionTutorial, Theme::ICON_TUTORIAL);
+    Theme::setIcon(mActionShortcuts, Theme::ICON_SHORTCUTS);
+    // native menus look cleaner without the symbols
+    for (QAction *action : {mActionOpen, mActionSave, mActionEditPianoDataSheet, mActionGraphs,
+                            mActionOptions, mActionTutorial, mActionShortcuts, mActionTheme}) {
+        action->setIconVisibleInMenu(false);
+    }
+
     // the most used tools as buttons on the right of the head
-    auto addHeaderButton = [this](QAction *action) {
-        QToolButton *button = new QToolButton(this);
-        button->setObjectName("headerButton");
-        button->setDefaultAction(action);
-        button->setToolButtonStyle(Qt::ToolButtonTextOnly);
-        button->setFocusPolicy(Qt::NoFocus);
-        button->setCursor(Qt::PointingHandCursor);
-        ui->headerLayout->addWidget(button);
-        return button;
-    };
-    addHeaderButton(mActionOpen);
-    addHeaderButton(mActionSave);
-    addHeaderButton(mActionEditPianoDataSheet);
-    addHeaderButton(mActionGraphs);
-    addHeaderButton(mActionOptions);
-    addHeaderButton(mActionTutorial);
-    addHeaderButton(mActionShortcuts);
+    mActionTheme->setIconText(tr("Theme"));
+    mHeaderTools = new HeaderTools(this);
+    for (QAction *action : {mActionOpen, mActionSave, mActionEditPianoDataSheet, mActionGraphs,
+                            mActionOptions, mActionTutorial, mActionShortcuts, mActionTheme}) {
+        mHeaderTools->addAction(action);
+    }
+    ui->headerLayout->addWidget(mHeaderTools);
+
+    connect(Theme::Notifier::instance(), SIGNAL(changed()), this, SLOT(onThemeChanged()));
+    connect(qApp, &QGuiApplication::applicationStateChanged, this, [](Qt::ApplicationState state) {
+        if (state == Qt::ApplicationActive) {Theme::followSystem();}
+    });
+    onThemeChanged();
+}
+
+void MainWindow::onCycleTheme() {
+    Theme::cycleMode();
+    statusBar()->showMessage(tr("Theme: %1").arg(Theme::modeName(Theme::mode())), 4000);
+}
+
+void MainWindow::onThemeChanged() {
+    for (int mode = 0; mode < 3; ++mode) {
+        if (mThemeActions[mode]) {mThemeActions[mode]->setChecked(Theme::mode() == mode);}
+    }
+    mActionTheme->setToolTip(tr("Theme: %1. Press T to switch between the appearance of the system, light and dark.")
+                             .arg(Theme::modeName(Theme::mode())));
+    mHeaderTools->remeasure();
+    updateGraphCaptions();
+    ui->guideText->setText(QString());      // the key caps carry colours
+    updateGuide();
+}
+
+void MainWindow::changeEvent(QEvent *event) {
+    // the system switched between its light and dark appearance
+    if (event->type() == QEvent::ThemeChange) {
+        Theme::followSystem();
+    }
+    QMainWindow::changeEvent(event);
 }
 
 MainWindow::~MainWindow()
@@ -1166,7 +1295,7 @@ void MainWindow::updateGraphCaptions() {
     case MODE_TUNING:
         curve = tr("<b>Distance to the target</b> of each key, the green band is in tune")
                 + legend(Theme::bad(), tr("current pitch"))
-                + legend(QColor(0xe0, 0x7c, 0xf0), tr("overpull"));
+                + legend(Theme::overpull(), tr("overpull"));
         break;
     default:
         curve = tr("<b>Pitch of each key</b>, relative to equal temperament, 10 cents per line")

@@ -124,7 +124,7 @@ void WorkflowStepButton::paintEvent(QPaintEvent *) {
         tick.moveTo(badge.left() + 6.5, badge.center().y() + 0.5);
         tick.lineTo(badge.left() + 10.5, badge.center().y() + 4.5);
         tick.lineTo(badge.right() - 6.5, badge.center().y() - 4);
-        p.setPen(QPen(Theme::window(), 2.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setPen(QPen(Theme::onColor(), 2.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         p.setBrush(Qt::NoBrush);
         p.drawPath(tick);
     } else {
@@ -137,7 +137,7 @@ void WorkflowStepButton::paintEvent(QPaintEvent *) {
         }
         p.drawEllipse(badge);
         p.setFont(titleFont());
-        p.setPen(isChecked() ? Theme::window() : Theme::textMuted());
+        p.setPen(isChecked() ? Theme::onColor() : Theme::textMuted());
         p.drawText(badge, Qt::AlignCenter, mBadge);
     }
 
@@ -163,7 +163,7 @@ void WorkflowStepButton::paintEvent(QPaintEvent *) {
     const qreal textHeight = tfm.height() + sfm.height() + 2;
     const qreal top = (height() - textHeight) / 2.0;
     p.setFont(titleFont());
-    p.setPen(isChecked() ? Theme::text() : Theme::text().darker(115));
+    p.setPen(Theme::text());
     p.drawText(QRectF(left, top, right - left, tfm.height()), Qt::AlignLeft | Qt::AlignVCenter, mTitle);
     p.setFont(smallFont());
     p.setPen(Theme::textMuted());

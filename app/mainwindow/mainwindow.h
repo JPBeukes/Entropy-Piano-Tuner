@@ -46,6 +46,7 @@
 
 class KeyboardGraphicsView;
 class WorkflowStepButton;
+class HeaderTools;
 
 namespace Ui {
 class MainWindow;
@@ -113,6 +114,9 @@ protected:
     /// This will store the current geometry.
     ///////////////////////////////////////////////////////////////////////////////
     void closeEvent ( QCloseEvent * event ) override;
+
+    /// \brief Follows the system when it switches between light and dark.
+    void changeEvent(QEvent *event) override;
 
     ///////////////////////////////////////////////////////////////////////////////
     /// \brief Message handling.
@@ -235,6 +239,9 @@ private:
     QAction *mActionTutorial = nullptr;
     QAction *mActionShare = nullptr;
     QAction *mActionShowGuide = nullptr;
+    QAction *mActionTheme = nullptr;
+    HeaderTools *mHeaderTools = nullptr;
+    QAction *mThemeActions[3] = {nullptr, nullptr, nullptr};
     QMenu *mMenuFile = nullptr;
     QMenu *mMenuHelp = nullptr;
 
@@ -414,6 +421,12 @@ public slots:
 
     /// \brief Slot to open the export dialog
     void onExport();
+
+    /// \brief Slot to switch to the next theme (system, light, dark)
+    void onCycleTheme();
+
+    /// \brief Slot called when the colours of the theme changed
+    void onThemeChanged();
 
     /// \brief Slot to show the overview of all keyboard shortcuts
     void onShortcuts();

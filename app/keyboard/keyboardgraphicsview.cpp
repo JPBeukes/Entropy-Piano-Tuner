@@ -59,11 +59,11 @@ const qreal KeyboardGraphicsView::KEY_BLACK_TO_WHITE_RATIO = 0.6;
 const qreal KeyboardGraphicsView::KEY_WHITE_KEY_SIZE = KeyboardGraphicsView::KEY_WIDTH * 12.0 / 7.0;
 
 
-const QColor KeyboardGraphicsView::KEY_PRELIMINARY_COLOR = Theme::info();
-const QColor KeyboardGraphicsView::KEY_SELECTED_RECORDED_COLOR = Theme::good();
-const QColor KeyboardGraphicsView::KEY_SELECTED_UNRECORDED_COLOR = Theme::accent();
+QColor KeyboardGraphicsView::keyPreliminaryColor() {return Theme::info();}
+QColor KeyboardGraphicsView::keySelectedRecordedColor() {return Theme::good();}
+QColor KeyboardGraphicsView::keySelectedUnrecordedColor() {return Theme::accent();}
 const qreal KeyboardGraphicsView::KEY_FORCED_FACTOR = 0.5;
-const QColor KeyboardGraphicsView::KEY_PRELIMINARY_AND_SELECTED_COLOR = Theme::warn();
+QColor KeyboardGraphicsView::keyPreliminaryAndSelectedColor() {return Theme::warn();}
 
 KeyboardGraphicsView::KeyboardGraphicsView(QWidget *parent)
     : QGraphicsView(parent),
@@ -88,6 +88,7 @@ KeyboardGraphicsView::KeyboardGraphicsView(QWidget *parent)
     // which calls the selection slots of this view.
     setFrameShape(QFrame::NoFrame);
     setStyleSheet("QGraphicsView { border: none; background: transparent; }");
+    QObject::connect(Theme::Notifier::instance(), SIGNAL(changed()), this, SLOT(applyTheme()));
     setToolTip(tr("Click a key to select it. Click the selected key again to lock it, so that only this key is recorded."));
 
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
@@ -276,7 +277,7 @@ void KeyboardGraphicsView::setKeyColor(int8_t key) {
                                           mSelectedKey == key,
                                           mSelectedKeyState,
                                           mKeyboard->at(key).isRecorded());
-    QColor preliminaryColor = KEY_PRELIMINARY_COLOR;
+    QColor preliminaryColor = keyPreliminaryColor();
 
     if (mPreliminaryKey == key && mSelectedKey == key) {
         /*QLinearGradient g(0, 0, 5, 5);
@@ -289,7 +290,7 @@ void KeyboardGraphicsView::setKeyColor(int8_t key) {
         c.setGreen(preliminaryColor.green() * selectedKeyColor.green() / 255);
         c.setBlue(preliminaryColor.blue() * selectedKeyColor.blue() / 255);
         mKeysGraphicsItems[mSelectedKey]->setBrush(QBrush(c));*/
-        mKeysGraphicsItems[mSelectedKey]->setBrush(QBrush(KEY_PRELIMINARY_AND_SELECTED_COLOR));
+        mKeysGraphicsItems[mSelectedKey]->setBrush(QBrush(keyPreliminaryAndSelectedColor()));
     } else if (mPreliminaryKey == key) {
         mKeysGraphicsItems[mPreliminaryKey]->setBrush(QBrush(preliminaryColor));
     } else if (mSelectedKey == key) {
@@ -321,7 +322,7 @@ void KeyboardGraphicsView::selectKey(int8_t key0, piano::KeyState keyState, bool
 
         // if old key was the preliminary key, mark it as gray
         if (mSelectedKey == mPreliminaryKey) {
-            mKeysGraphicsItems[mPreliminaryKey]->setBrush(QBrush(KEY_PRELIMINARY_COLOR));
+            mKeysGraphicsItems[mPreliminaryKey]->setBrush(QBrush(keyPreliminaryColor()));
         }
     }
 
@@ -384,6 +385,11 @@ QPixmap KeyboardGraphicsView::getPixmapForKeyRecordingState(bool recorded) {
     // Markers are drawn once in a 64 x 64 box (the size the scene scales from):
     // a filled green dot for a recorded key, a faint ring for a missing one.
     static QPixmap pixmaps[2];
+    static int generation = -1;
+    if (generation != Theme::generation()) {
+        generation = Theme::generation();
+        pixmaps[0] = pixmaps[1] = QPixmap();
+    }
     QPixmap &pixmap = pixmaps[recorded ? 1 : 0];
     if (pixmap.isNull()) {
         pixmap = QPixmap(64, 64);
@@ -407,14 +413,14 @@ QColor KeyboardGraphicsView::getKeyColor(piano::KeyColor color, bool selected, K
     if (selected) {
         if (recorded) {
             if (keyState == STATE_FORCED) {
-                return QColor(KEY_SELECTED_RECORDED_COLOR).darker();
+                return QColor(keySelectedRecordedColor()).darker();
             }
-            return QColor(KEY_SELECTED_RECORDED_COLOR);
+            return QColor(keySelectedRecordedColor());
         } else {
             if (keyState) {
-                return QColor(KEY_SELECTED_UNRECORDED_COLOR).darker();
+                return QColor(keySelectedUnrecordedColor()).darker();
             }
-            return QColor(KEY_SELECTED_UNRECORDED_COLOR);
+            return QColor(keySelectedUnrecordedColor());
         }
     }
     if (color == KC_WHITE) {
@@ -573,6 +579,16 @@ void KeyboardGraphicsView::selectPrevious() {
     if (!mKeyboard) {return;}
     setFocus();
     selectKey(std::max(0, mSelectedKey - 1), STATE_NORMAL);
+}
+
+void KeyboardGraphicsView::applyTheme() {
+    if (!mKeyboard) {return;}
+    const int keys = static_cast<int>(mKeysGraphicsItems.size());
+    const int keyA = mKeyNumberOfA;
+    mKeyNumberOfA = -1;     // forces the scene to be built again
+    changeTotalNumberOfKeys(keys, keyA);
+    if (mPreliminaryKey >= 0 && mPreliminaryKey < keys) {setKeyColor(mPreliminaryKey);}
+    if (mSelectedKey >= 0 && mSelectedKey < keys) {setKeyColor(mSelectedKey);}
 }
 
 void KeyboardGraphicsView::selectFirst() {

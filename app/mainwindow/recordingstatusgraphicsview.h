@@ -23,6 +23,7 @@
 #include <QGraphicsView>
 #include <QGraphicsScene>
 #include <QGraphicsEllipseItem>
+#include <QGraphicsPathItem>
 #include <QGraphicsRectItem>
 #include <QTimer>
 
@@ -112,6 +113,12 @@ private:
 
     /// Ring shown while waiting, coloured by whether the recorder listens
     QGraphicsEllipseItem *mReadyRing = nullptr;
+    QGraphicsEllipseItem *mRecordDot = nullptr;
+    QGraphicsPathItem *mProgressArc = nullptr;
+    bool mListening = false;
+
+    /// Colour the symbols in the colours of the theme
+    void applyTheme();
 
     /// Items that are used to draw the analysing state.
     std::vector<QGraphicsItem* > mProgressItems;

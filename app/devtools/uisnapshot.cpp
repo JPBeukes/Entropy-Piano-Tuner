@@ -46,7 +46,7 @@ UiSnapshot::UiSnapshot(MainWindow *mainWindow) :
     if (steps.isEmpty()) {
         mSteps << "" << "Step 1: Record" << "Next key" << "Step 2: Calculate" << "Step 3: Tune"
                << "Idle" << "Keyboard shortcuts" << "Edit piano data sheet" << "Options" << "Graphs"
-               << "Tutorial" << "About";
+               << "Tutorial" << "About" << "Switch theme" << "Step 1: Record" << "Switch theme" << "Step 3: Tune";
     } else {
         mSteps = steps.split(',');
     }

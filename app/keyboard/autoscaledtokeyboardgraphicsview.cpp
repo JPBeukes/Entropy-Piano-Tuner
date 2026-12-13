@@ -20,6 +20,7 @@
 #include "autoscaledtokeyboardgraphicsview.h"
 #include "../core/system/eptexception.h"
 #include "keyboardgraphicsview.h"
+#include "theme.h"
 
 AutoScaledToKeyboardGraphicsView::AutoScaledToKeyboardGraphicsView(QWidget *parent, DrawerBase *drawer)
     : GraphicsViewAdapterForQt(parent, drawer, QRectF()),
@@ -27,6 +28,13 @@ AutoScaledToKeyboardGraphicsView::AutoScaledToKeyboardGraphicsView(QWidget *pare
 
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+
+    // a redraw after a change of the theme removes the highlighted column
+    QObject::connect(Theme::Notifier::instance(), &Theme::Notifier::changed, this, [this]() {
+        if (mKeyboardGraphicsView && mKeyboardGraphicsView->getKeyboard()) {
+            highlightKey(mKeyboardGraphicsView->getSelectedKeyIndex());
+        }
+    });
 }
 
 AutoScaledToKeyboardGraphicsView::~AutoScaledToKeyboardGraphicsView()

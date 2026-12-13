@@ -24,13 +24,15 @@
 #include <QKeySequence>
 
 #include "displaysize.h"
+#include "theme.h"
 
 namespace {
 QToolButton *createCardButton(QAction *action) {
     QToolButton *button = new QToolButton;
     button->setObjectName("cardButton");
     button->setDefaultAction(action);
-    button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    button->setIconSize(QSize(16, 16));
     button->setFocusPolicy(Qt::NoFocus);
     button->setCursor(Qt::PointingHandCursor);
     return button;
@@ -60,12 +62,14 @@ VolumeControlGroupBox::VolumeControlGroupBox(QWidget *parent) :
     // actions, shared with the menu of the main window
     mRecalibrateAction = new QAction(tr("Recalibrate"), this);
     mRecalibrateAction->setShortcut(QKeySequence(Qt::Key_R));
+    Theme::setIcon(mRecalibrateAction, Theme::ICON_RECALIBRATE);
     describe(mRecalibrateAction, tr("Reset the automatic calibration of the input volume"));
     QObject::connect(mRecalibrateAction, SIGNAL(triggered(bool)), this, SLOT(onRefreshClicked()));
 
     mMuteMicroAction = new QAction(tr("Mute mic"), this);
     mMuteMicroAction->setCheckable(true);
     mMuteMicroAction->setShortcut(QKeySequence(Qt::Key_M));
+    Theme::setIcon(mMuteMicroAction, Theme::ICON_MICROPHONE);
     describe(mMuteMicroAction, tr("Mute the input device"));
     QObject::connect(mMuteMicroAction, SIGNAL(toggled(bool)), this, SLOT(onMicroMuteToggled(bool)));
 
@@ -81,6 +85,7 @@ VolumeControlGroupBox::VolumeControlGroupBox(QWidget *parent) :
         mMuteSpeakerAction = new QAction(tr("Mute speakers"), this);
         mMuteSpeakerAction->setCheckable(true);
         mMuteSpeakerAction->setShortcut(QKeySequence(Qt::Key_S));
+        Theme::setIcon(mMuteSpeakerAction, Theme::ICON_SPEAKER);
         describe(mMuteSpeakerAction, tr("Mute the speaker or headphone"));
         QObject::connect(mMuteSpeakerAction, SIGNAL(toggled(bool)), this, SLOT(onSpeakerMuteToggled(bool)));
         buttonLayout->addWidget(createCardButton(mMuteSpeakerAction));
