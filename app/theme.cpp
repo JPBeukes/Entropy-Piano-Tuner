@@ -97,6 +97,8 @@ bool resolveDark() {
 /// Give the title bar of a window the colour of the window (macOS only).
 void blendTitleBar(QWidget *widget) {
 #ifdef Q_OS_MACOS
+    // only the cocoa platform has native views behind its windows
+    if (QGuiApplication::platformName() != "cocoa") {return;}
     if (!widget || !widget->isWindow() || !widget->windowHandle()) {return;}
     const Qt::WindowType type = widget->windowType();
     if (type != Qt::Window && type != Qt::Dialog) {return;}     // not for menus, tool tips and the like
