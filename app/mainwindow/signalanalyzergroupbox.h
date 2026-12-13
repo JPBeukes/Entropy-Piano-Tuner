@@ -37,7 +37,7 @@ public:
 
 
     void setKey(QString key) {mKeyLabel->setText(key);}
-    void setFrequency(QString f) {mFrequencyLabel->setText(f);}
+    void setFrequency(QString f) {mFrequencyLabel->setText(tr("%1 Hz").arg(f));}
     void setStatus(QString s) {mStatusLabel->setText(s);}
     void setPaused(bool paused);
 

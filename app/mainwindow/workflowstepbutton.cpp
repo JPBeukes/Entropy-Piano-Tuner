@@ -22,12 +22,13 @@
 #include <QPainter>
 #include <QPainterPath>
 
+#include "headerwidgets.h"
 #include "theme.h"
 
 namespace {
-const int PADDING = 10;
+const int PADDING = 12;
 const int BADGE = 24;
-const int GAP = 9;
+const int GAP = 8;
 }
 
 WorkflowStepButton::WorkflowStepButton(const QString &badge, const QString &title, const QString &keyHint, QWidget *parent) :
@@ -39,7 +40,8 @@ WorkflowStepButton::WorkflowStepButton(const QString &badge, const QString &titl
     setCheckable(true);
     setCursor(Qt::PointingHandCursor);
     setFocusPolicy(Qt::NoFocus);
-    setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);     // reaches down to the line below the tabs
+    setFixedHeight(Header::HEIGHT);
+    setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     setAttribute(Qt::WA_Hover);
 }
 
@@ -58,13 +60,14 @@ void WorkflowStepButton::setDone(bool done) {
 
 QFont WorkflowStepButton::titleFont() const {
     QFont f(font());
+    f.setPixelSize(14);
     f.setWeight(QFont::DemiBold);
     return f;
 }
 
 QFont WorkflowStepButton::smallFont() const {
     QFont f(font());
-    f.setPointSizeF(f.pointSizeF() * 0.85);
+    f.setPixelSize(12);
     return f;
 }
 
@@ -72,9 +75,7 @@ QSize WorkflowStepButton::sizeHint() const {
     const QFontMetrics tfm(titleFont());
     const QFontMetrics sfm(smallFont());
     const int textWidth = qMax(tfm.horizontalAdvance(mTitle), sfm.horizontalAdvance(mSubtitle));
-    const int hintWidth = mKeyHint.isEmpty() ? 0 : sfm.horizontalAdvance(mKeyHint) + 12 + GAP;
-    return QSize(PADDING + BADGE + GAP + textWidth + 6 + hintWidth + PADDING,
-                 qMax(BADGE, tfm.height() + sfm.height() + 2) + 2 * 8 + 3);
+    return QSize(PADDING + BADGE + GAP + textWidth + 2 + PADDING, Header::HEIGHT);
 }
 
 QSize WorkflowStepButton::minimumSizeHint() const {
@@ -97,94 +98,48 @@ void WorkflowStepButton::paintEvent(QPaintEvent *) {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
 
-    // Shape of a tab: round corners at the top, open at the bottom.
-    const qreal w = width();
-    const qreal h = height();
-    const qreal radius = 8;
-    auto tabShape = [&](qreal bottom) {
-        QPainterPath path;
-        path.moveTo(0.5, bottom);
-        path.lineTo(0.5, radius + 0.5);
-        path.arcTo(QRectF(0.5, 0.5, 2 * radius, 2 * radius), 180, -90);
-        path.lineTo(w - 0.5 - radius, 0.5);
-        path.arcTo(QRectF(w - 0.5 - 2 * radius, 0.5, 2 * radius, 2 * radius), 90, -90);
-        path.lineTo(w - 0.5, bottom);
-        return path;
-    };
+    const bool selected = isChecked();
+    Header::paintTab(p, rect(), selected, mHovered || isDown());
 
-    if (isChecked()) {
-        // The selected tab is part of the page below: same colour, no line in
-        // between (it covers the line that the bar draws along its bottom).
-        const QPainterPath outline = tabShape(h);
-        QPainterPath area(outline);
-        area.closeSubpath();
-        p.fillPath(area, Theme::surface());
-        p.save();
-        p.setClipPath(area);
-        p.fillRect(QRectF(0, 0, w, 3.5), Theme::accent());
-        p.restore();
-        p.setPen(QPen(Theme::border(), 1));
-        p.setBrush(Qt::NoBrush);
-        p.drawPath(outline);
-    } else if (mHovered || isDown()) {
-        QPainterPath area(tabShape(h - 1));
-        area.closeSubpath();
-        p.fillPath(area, Theme::raised());
-    }
+    const QColor foreground = selected ? Theme::text() : Theme::textMuted();
+    const qreal bodyTop = selected ? 3 : Header::TAB_RISE;
+    const qreal bodyHeight = Header::HEIGHT - Header::EDGE - bodyTop;
+    const qreal centre = bodyTop + bodyHeight / 2.0;
 
     // badge with the number of the step, or a tick once the step is complete
-    const QRectF badge(PADDING, (height() - BADGE) / 2.0 + 1, BADGE, BADGE);
     if (mDone) {
+        const QRectF badge(PADDING, centre - 12, 24, 24);
         p.setPen(Qt::NoPen);
         p.setBrush(Theme::good());
-        p.drawEllipse(badge);
+        p.drawEllipse(badge.adjusted(1, 1, -1, -1));
         QPainterPath tick;
-        tick.moveTo(badge.left() + 6.5, badge.center().y() + 0.5);
-        tick.lineTo(badge.left() + 10.5, badge.center().y() + 4.5);
-        tick.lineTo(badge.right() - 6.5, badge.center().y() - 4);
+        tick.moveTo(badge.left() + 7, badge.top() + 12.5);
+        tick.lineTo(badge.left() + 10.2, badge.top() + 15.7);
+        tick.lineTo(badge.left() + 17, badge.top() + 9);
         p.setPen(QPen(Theme::onColor(), 2.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         p.setBrush(Qt::NoBrush);
         p.drawPath(tick);
     } else {
-        if (isChecked()) {
-            p.setPen(Qt::NoPen);
-            p.setBrush(Theme::accent());
-        } else {
-            p.setPen(QPen(Theme::textMuted(), 1.2));
-            p.setBrush(Qt::NoBrush);
-        }
-        p.drawEllipse(badge);
-        p.setFont(titleFont());
-        p.setPen(isChecked() ? Theme::onColor() : Theme::textMuted());
+        const QRectF badge(PADDING + 1, centre - 11, 22, 22);
+        p.setPen(QPen(foreground, 1.5));
+        p.setBrush(Qt::NoBrush);
+        p.drawEllipse(badge.adjusted(0.75, 0.75, -0.75, -0.75));
+        QFont numberFont(smallFont());
+        numberFont.setWeight(QFont::DemiBold);
+        p.setFont(numberFont);
         p.drawText(badge, Qt::AlignCenter, mBadge);
     }
 
-    // key hint on the right
-    const QFontMetrics sfm(smallFont());
-    qreal right = width() - PADDING;
-    if (!mKeyHint.isEmpty()) {
-        const qreal w = sfm.horizontalAdvance(mKeyHint) + 12;
-        const qreal h = sfm.height() + 4;
-        const QRectF cap(right - w, (height() - h) / 2.0, w, h);
-        p.setPen(QPen(Theme::border(), 1));
-        p.setBrush(Theme::window());
-        p.drawRoundedRect(cap, 4, 4);
-        p.setFont(smallFont());
-        p.setPen(Theme::textMuted());
-        p.drawText(cap, Qt::AlignCenter, mKeyHint);
-        right = cap.left() - GAP;
-    }
-
-    // title and subtitle
+    // title and what has been done of the step
     const QFontMetrics tfm(titleFont());
-    const qreal left = badge.right() + GAP;
-    const qreal textHeight = tfm.height() + sfm.height() + 2;
-    const qreal top = (height() - textHeight) / 2.0 + 1;
+    const QFontMetrics sfm(smallFont());
+    const qreal left = PADDING + BADGE + GAP;
+    const qreal textHeight = tfm.height() + 1 + sfm.height();
+    const qreal top = centre - textHeight / 2.0;
     p.setFont(titleFont());
-    p.setPen(isChecked() ? Theme::text() : Theme::textMuted());
-    p.drawText(QRectF(left, top, right - left, tfm.height()), Qt::AlignLeft | Qt::AlignVCenter, mTitle);
+    p.setPen(foreground);
+    p.drawText(QRectF(left, top, width() - left, tfm.height()), Qt::AlignLeft | Qt::AlignVCenter, mTitle);
     p.setFont(smallFont());
     p.setPen(Theme::textMuted());
-    p.drawText(QRectF(left, top + tfm.height() + 2, right - left, sfm.height()), Qt::AlignLeft | Qt::AlignVCenter,
-               sfm.elidedText(mSubtitle, Qt::ElideRight, static_cast<int>(right - left)));
+    p.drawText(QRectF(left, top + tfm.height() + 1, width() - left, sfm.height()), Qt::AlignLeft | Qt::AlignVCenter, mSubtitle);
 }

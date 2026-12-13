@@ -240,7 +240,7 @@ void CalculationProgressGroup::updateTitle()
     if (mGroupBox)
     {
         auto algorithm = CalculationManager::getSingleton().getCurrentAlgorithmInformation();
-        mGroupBox->setTitle(tr("Calculation with: %1").arg(QString::fromStdWString(algorithm->getName())));
+        setTitle(tr("Calculation with: %1").arg(QString::fromStdWString(algorithm->getName())));
     }
 }
 

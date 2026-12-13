@@ -48,24 +48,27 @@ struct Colors {
     QColor text, textMuted, textDisabled, onColor;
     QColor accent, good, warn, bad, info, overpull;
     QColor keyWhite, keyBlack, keyCap;
+    QColor band;
 };
 
 const Colors DARK = {
-    QColor(0x15, 0x17, 0x1c), QColor(0x1d, 0x20, 0x27), QColor(0x29, 0x2d, 0x37), QColor(0x35, 0x3a, 0x46),
+    QColor(0x1a, 0x1d, 0x23), QColor(0x1f, 0x23, 0x2a), QColor(0x29, 0x2d, 0x37), QColor(0x35, 0x3a, 0x46),
     QColor(0x26, 0x2a, 0x33), QColor(0x31, 0x36, 0x41), QColor(0x6e, 0x76, 0x86),
     QColor(0xec, 0xe8, 0xdf), QColor(0x9a, 0xa1, 0xae), QColor(0x6a, 0x70, 0x7c), QColor(0x15, 0x17, 0x1c),
     QColor(0xe3, 0xb3, 0x5c), QColor(0x4f, 0xc8, 0x8d), QColor(0xf2, 0xa3, 0x3c), QColor(0xf0, 0x62, 0x62),
     QColor(0x62, 0xad, 0xf2), QColor(0xe0, 0x7c, 0xf0),
     QColor(0xf1, 0xed, 0xe4), QColor(0x0e, 0x0f, 0x12), QColor(0x3a, 0x3f, 0x4c),
+    QColor(0x15, 0x17, 0x1c),
 };
 
 const Colors LIGHT = {
-    QColor(0xf2, 0xf0, 0xeb), QColor(0xff, 0xff, 0xff), QColor(0xe9, 0xe6, 0xdf), QColor(0xcf, 0xcb, 0xc1),
+    QColor(0xfa, 0xf9, 0xf6), QColor(0xff, 0xff, 0xff), QColor(0xe9, 0xe6, 0xdf), QColor(0xcf, 0xcb, 0xc1),
     QColor(0xef, 0xed, 0xe8), QColor(0xdd, 0xd9, 0xd0), QColor(0x8b, 0x90, 0x9a),
     QColor(0x1e, 0x20, 0x25), QColor(0x62, 0x68, 0x74), QColor(0xa4, 0xa8, 0xb0), QColor(0xff, 0xff, 0xff),
     QColor(0xa9, 0x74, 0x0e), QColor(0x1b, 0x96, 0x5b), QColor(0xd0, 0x7a, 0x1c), QColor(0xd2, 0x40, 0x40),
     QColor(0x2a, 0x78, 0xcc), QColor(0xb0, 0x3f, 0xc4),
-    QColor(0xfb, 0xfa, 0xf7), QColor(0x1a, 0x1b, 0x1f), QColor(0xdd, 0xd9, 0xd0),
+    QColor(0xff, 0xff, 0xff), QColor(0x1a, 0x1b, 0x1f), QColor(0xdd, 0xd9, 0xd0),
+    QColor(0xf2, 0xf0, 0xeb),
 };
 
 Mode gMode = MODE_SYSTEM;
@@ -104,7 +107,8 @@ bool blendTitleBarNow(QWidget *widget) {
     if (!widget || !widget->isWindow() || !widget->windowHandle()) {return true;}
     const Qt::WindowType type = widget->windowType();
     if (type != Qt::Window && type != Qt::Dialog) {return true;}     // not for menus, tool tips and the like
-    const QColor color = window();
+    // the main window carries its title bar and its tools on one band
+    const QColor color = widget->property("eptBandTitleBar").toBool() ? band() : window();
     // the title text follows the colours actually in use, also in system mode
     return osxBlendTitleBar(reinterpret_cast<void*>(widget->winId()),
                             color.redF(), color.greenF(), color.blueF(), gDark ? 2 : 1);
@@ -178,7 +182,14 @@ void install() {
     const QString css = QString(
         "QToolTip { background: %raised; color: %text; border: 1px solid %border; padding: 5px 7px; }"
 
-        // cards of the main window
+        // cards of the main window: no title inside, it stands above the card
+        "QFrame#card { background: %surface; border: 1px solid %border; border-radius: 8px; }"
+        "QLabel#cardTitle { color: %text; font-weight: 700; }"
+        "QLabel#smallLabel { color: %muted; }"
+        "QFrame#cardDivider { background: %grid; border: none; }"
+        "QLabel#linkLabel { color: %muted; }"
+
+        // group boxes of the dialogs
         "QGroupBox { background: %surface; border: 1px solid %border; border-radius: 8px;"
         "            margin-top: 0px; padding: 26px 10px 8px 10px; }"
         "QGroupBox::title { subcontrol-origin: padding; subcontrol-position: top left;"
@@ -190,7 +201,7 @@ void install() {
         "QMenu::item:disabled { color: %disabled; }"
         "QMenu::separator { height: 1px; background: %border; margin: 4px 8px; }"
 
-        "QStatusBar { background: %window; color: %muted; border-top: 1px solid %border; }"
+        "QStatusBar { background: %window; color: %muted; border-top: 1px solid %grid; }"
         "QStatusBar::item { border: none; }"
         "QStatusBar QLabel { color: %muted; padding: 0px 6px; }"
 
@@ -215,10 +226,10 @@ void install() {
         "QToolButton#headerButton::menu-indicator { image: none; }"
 
         // small round buttons inside cards
-        "QToolButton#cardButton { background: %raised; border: 1px solid %border;"
-        "                         border-radius: 6px; padding: 4px 9px; color: %text; }"
-        "QToolButton#cardButton:hover { border-color: %muted; }"
-        "QToolButton#cardButton:checked { background: %bad; border-color: %bad; color: %oncolor; }"
+        "QToolButton#cardButton, QPushButton#cardButton { background: %raised; border: 1px solid %border;"
+        "                         border-radius: 6px; padding: 0px 10px; min-height: 30px; color: %text; }"
+        "QToolButton#cardButton:hover, QPushButton#cardButton:hover { border-color: %muted; }"
+        "QToolButton#cardButton:checked { background: %badtint; border-color: %bad; color: %bad; font-weight: 600; }"
 
         // the guide is the top of the page that belongs to the selected tab
         "QFrame#guideBar { background: %surface; border: 1px solid %border; border-top: none;"
@@ -236,7 +247,9 @@ void install() {
         .replace("%disabled", textDisabled().name())
         .replace("%oncolor", onColor().name())
         .replace("%accent", accent().name())
-        .replace("%bad", bad().name());
+        .replace("%badtint", tint(bad(), 16).name(QColor::HexArgb))
+        .replace("%bad", bad().name())
+        .replace("%grid", grid().name());
     gApp->setStyleSheet(css);
 
     for (QWidget *widget : QApplication::topLevelWidgets()) {
@@ -259,6 +272,14 @@ void restyle() {
 
 }  // namespace
 
+QColor tint(const QColor &color, int percent) {
+    QColor result(color);
+    result.setAlphaF(percent / 100.0);
+    return result;
+}
+
+QColor band()         {return c().band;}
+QColor page()         {return c().window;}
 QColor window()       {return c().window;}
 QColor surface()      {return c().surface;}
 QColor raised()       {return c().raised;}
@@ -485,8 +506,7 @@ QIcon icon(Icon id) {
     // checked: used by the mute buttons, which turn red
     // and by the pause button, which takes the accent colour
     const bool mutes = (id == ICON_MICROPHONE || id == ICON_SPEAKER);
-    const bool filled = mutes || id == ICON_PAUSE;
-    result.addPixmap(iconPixmap(id, filled ? onColor() : text(), mutes), QIcon::Normal, QIcon::On);
+    result.addPixmap(iconPixmap(id, mutes ? bad() : text(), mutes), QIcon::Normal, QIcon::On);
     return result;
 }
 

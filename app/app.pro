@@ -277,6 +277,8 @@ HEADERS  += \
     mainwindow/volumecontrolgroupbox.h \
     mainwindow/volumecontrollevel.h \
     mainwindow/workflowstepbutton.h \
+    mainwindow/headerwidgets.h \
+    widgets/hoverpopover.h \
     options/audio/optionspageaudio.h \
     options/audio/optionspageaudiomidipage.h \
     options/audio/optionspageaudioinputoutputpage.h \
@@ -351,6 +353,8 @@ SOURCES +=  \
     mainwindow/volumecontrolgroupbox.cpp \
     mainwindow/volumecontrollevel.cpp \
     mainwindow/workflowstepbutton.cpp \
+    mainwindow/headerwidgets.cpp \
+    widgets/hoverpopover.cpp \
     options/audio/optionspageaudio.cpp \
     options/audio/optionspageaudiomidipage.cpp \
     options/audio/optionspageaudioinputoutputpage.cpp \

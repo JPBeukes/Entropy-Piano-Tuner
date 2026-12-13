@@ -20,7 +20,8 @@
 #ifndef DISPLAYSIZEDEPENDINGGROUPBOX_H
 #define DISPLAYSIZEDEPENDINGGROUPBOX_H
 
-#include <QGroupBox>
+#include <QFrame>
+#include <QLabel>
 #include <QLayout>
 
 #include "prerequisites.h"
@@ -35,7 +36,8 @@ public:
 
 
 protected:
-    QGroupBox *mGroupBox = nullptr;
+    QFrame *mGroupBox = nullptr;             ///< The card (nullptr on small displays)
+    QLabel *mTitleLabel = nullptr;           ///< Title above the card
 
     QWidget *mMainWidgetContainer = nullptr;
 

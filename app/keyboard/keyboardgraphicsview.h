@@ -266,7 +266,10 @@ private:
     /// \return The QPixmap that is connected to the recording state
     ///
     ///////////////////////////////////////////////////////////////////////////////
-    QPixmap getPixmapForKeyRecordingState(bool recorded);
+    QPixmap getPixmapForKeyRecordingState(int state);
+
+    /// \brief State of a key for its marker: 0 not recorded, 1 recorded, 2 in tune.
+    int markerState(int8_t key0) const;
 
     ///////////////////////////////////////////////////////////////////////////////
     /// \brief Function to get the key color.
@@ -396,6 +399,9 @@ private:
 
     /// The keynumber of A of the given mKeyboard.
     int mKeyNumberOfA;
+
+    /// Concert pitch of the piano, needed to tell whether a key is in tune
+    double mConcertPitch = 440;
 
     /// List of other graphic views that are scaled along this keyboard view.
     QList<AutoScaledToKeyboardGraphicsView*> mAutoScaledGraphicsViews;

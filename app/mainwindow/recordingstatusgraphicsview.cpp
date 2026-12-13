@@ -33,7 +33,7 @@ RecordingStatusGraphicsView::RecordingStatusGraphicsView(QWidget *parent)
       mScene(SCENE_RECT)
 {
     setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-    setFixedSize(44, 44);
+    setFixedSize(36, 36);
     setRenderHint(QPainter::Antialiasing);
     setToolTip(tr("Grey ring: not listening. Green ring: waiting for a keystroke. Red dot: recording. Blue arc: analysing the recording."));
     setWhatsThis(tr("This item displays the status of the recorder. A red circle indicates that the audio signal is currently recorded. A blue rotating circle is shown when the program processes the recorded signal. A green pause symbol is displayed if you can record the next key."));
@@ -75,7 +75,7 @@ RecordingStatusGraphicsView::~RecordingStatusGraphicsView()
 }
 
 QSize RecordingStatusGraphicsView::sizeHint() const {
-    return QSize(44, 44);
+    return QSize(36, 36);
 }
 
 void RecordingStatusGraphicsView::showEvent(QShowEvent *event) {

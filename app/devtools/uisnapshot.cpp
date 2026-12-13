@@ -23,6 +23,7 @@
 #include <QApplication>
 #include <QDebug>
 #include <QDialog>
+#include <QEvent>
 #include <QDir>
 #include <QMenu>
 #include <QMenuBar>
@@ -45,7 +46,7 @@ UiSnapshot::UiSnapshot(MainWindow *mainWindow) :
     const QString steps = QString::fromLocal8Bit(qgetenv("EPT_SNAPSHOT_STEPS"));
     if (steps.isEmpty()) {
         mSteps << "" << "Step 1: Record" << "Next key" << "Step 2: Calculate" << "Step 3: Tune"
-               << "Pause" << "Keyboard shortcuts" << "Edit piano data sheet" << "Options" << "Graphs"
+               << "Keyboard shortcuts" << "Edit piano data sheet" << "Options" << "Graphs"
                << "Tutorial" << "About" << "Switch theme" << "Step 1: Record" << "Switch theme" << "Step 3: Tune";
     } else {
         mSteps = steps.split(',');
@@ -94,6 +95,18 @@ void UiSnapshot::captureDialogs() {
 void UiSnapshot::nextStep() {
     if (openDialog()) {return;}   // wait for captureDialogs
 
+    // a popover that the previous step opened
+    for (QWidget *widget : QApplication::topLevelWidgets()) {
+        if (widget->isVisible() && widget->inherits("HoverPopover")) {
+            save(widget, "popover_" + mSteps[mStep - 1]);
+        }
+    }
+    if (mHovered) {
+        QEvent leave(QEvent::Leave);
+        QApplication::sendEvent(mHovered, &leave);
+        mHovered = nullptr;
+    }
+
     // picture of the result of the previous step
     if (mStep > 0) {
         save(mMainWindow, "main_" + (mSteps[mStep - 1].isEmpty() ? QString("start") : mSteps[mStep - 1]));
@@ -107,6 +120,22 @@ void UiSnapshot::nextStep() {
 
     const QString step = mSteps[mStep++].trimmed();
     if (step.isEmpty()) {return;}
+    if (step.startsWith("hover:")) {
+        // "hover:Record" rests the mouse on the step tab or graph title of that name
+        const QString name = step.mid(6);
+        for (QWidget *widget : mMainWindow->findChildren<QWidget*>()) {
+            const bool tab = widget->inherits("WorkflowStepButton") && widget->whatsThis().contains(name);
+            const bool caption = widget->objectName() == name;
+            if (tab || caption) {
+                QEvent enter(QEvent::Enter);
+                QApplication::sendEvent(widget, &enter);
+                mHovered = widget;
+                return;
+            }
+        }
+        qWarning() << "UiSnapshot: nothing to hover named" << name;
+        return;
+    }
     if (step.startsWith("wait:")) {
         // "wait:20" lets the program work for 20 seconds before the next step
         mStepTimer.start(step.mid(5).toInt() * 1000);

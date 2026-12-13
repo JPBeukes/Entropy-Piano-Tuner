@@ -47,7 +47,7 @@ RecordingQualityBar::RecordingQualityBar(QWidget *parent) :
 
     setToolTip(tr("Quality of the recording of the selected key. Aim for a similar quality on all keys."));
 
-    setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     updateValue(0);
 }
 
@@ -56,16 +56,23 @@ RecordingQualityBar::RecordingQualityBar(QWidget *parent) :
 //                   Functions suggesting the minimal sizes
 //-----------------------------------------------------------------------------
 
+namespace {
+QFont numberFont(const QFont &base) {
+    QFont f(base);
+    f.setPixelSize(36);
+    f.setWeight(QFont::Bold);
+    f.setLetterSpacing(QFont::PercentageSpacing, 97);
+    return f;
+}
+}
+
 QSize RecordingQualityBar::minimumSizeHint() const {
-    QFont big(font());
-    big.setPointSizeF(big.pointSizeF() * 1.5);
-    const QFontMetrics fm(fontMetrics());
-    const int width = fm.horizontalAdvance(tr("Recording quality")) + fm.horizontalAdvance(tr("Good")) + 24;
-    return QSize(width, fm.height() + QFontMetrics(big).height() + 14 + 8);
+    const QFontMetrics fm(numberFont(font()));
+    return QSize(fm.horizontalAdvance("100") + 22 + 14 + 70, fm.height());
 }
 
 QSize RecordingQualityBar::sizeHint() const {
-    return QSize(minimumSizeHint().width() + 20, minimumSizeHint().height());
+    return minimumSizeHint();
 }
 
 
@@ -136,50 +143,44 @@ void RecordingQualityBar::paintEvent(QPaintEvent *) {
     const qreal v = qBound<qreal>(0, static_cast<qreal>(value()) / maximum(), 1);
     const bool measured = v > 0;
 
-    // verdict in a word and a colour
-    QColor color = Theme::bad();
-    QString verdict = tr("Poor");
-    if (v > 0.66) {color = Theme::good(); verdict = tr("Good");}
-    else if (v > 0.33) {color = Theme::warn(); verdict = tr("Fair");}
-
-    // first line: name on the left, verdict on the right
-    const QFontMetrics fm(fontMetrics());
-    painter.setPen(Theme::textMuted());
-    painter.drawText(QRectF(0, 0, width(), fm.height()), Qt::AlignLeft | Qt::AlignVCenter, tr("Recording quality"));
-    if (measured) {
-        painter.setPen(color);
-        painter.drawText(QRectF(0, 0, width(), fm.height()), Qt::AlignRight | Qt::AlignVCenter, verdict);
-    }
-
-    // second line: the number, large
-    QFont big(font());
-    big.setPointSizeF(big.pointSizeF() * 1.5);
-    big.setWeight(QFont::DemiBold);
+    // the number, as large as the name of the key beside it
+    const QFont big(numberFont(font()));
     const QFontMetrics bfm(big);
-    const qreal numberTop = fm.height() + 1;
+    const qreal centre = height() / 2.0;
+    const qreal barHeight = bfm.capHeight();        // the bar is as high as the digits
+    const QString number = measured ? QString::number(qRound(v * 100)) : QString("-");
+    const int numberWidth = bfm.horizontalAdvance(number);
+    const qreal baseline = centre + barHeight / 2.0;
     painter.setFont(big);
     painter.setPen(measured ? Theme::text() : Theme::textMuted());
-    const QString number = measured ? QString("%1 %").arg(qRound(v * 100)) : QString("-");
-    painter.drawText(QRectF(0, numberTop, width(), bfm.height()), Qt::AlignLeft | Qt::AlignVCenter, number);
+    painter.drawText(QPointF(0, baseline), number);
 
-    // bar in ten segments, so that levels can be compared from key to key
-    const qreal barHeight = 12;
-    const qreal barTop = height() - barHeight - 1;
-    const int segments = 10;
-    const qreal gap = 3;
-    const qreal segmentWidth = (width() - gap * (segments - 1)) / segments;
+    qreal x = numberWidth + 2;
+    if (measured) {
+        QFont unit(font());
+        unit.setPixelSize(17);
+        unit.setWeight(QFont::DemiBold);
+        painter.setFont(unit);
+        painter.setPen(Theme::textMuted());
+        painter.drawText(QPointF(x, baseline), "%");
+        x += QFontMetrics(unit).horizontalAdvance("%");
+    }
+    x += 14;
+
+    // thin steps, growing stronger towards the right
+    const int segments = 30;
+    const qreal gap = 2;
+    const qreal segmentWidth = (width() - x - gap * (segments - 1)) / segments;
+    if (segmentWidth < 1) {return;}
+    const int lit = qRound(segments * v);
     painter.setPen(Qt::NoPen);
     for (int i = 0; i < segments; ++i) {
-        const QRectF segment(i * (segmentWidth + gap), barTop, segmentWidth, barHeight);
-        painter.setBrush(Theme::raised());
-        painter.drawRoundedRect(segment, 3, 3);
-        const qreal share = qBound<qreal>(0, v * segments - i, 1);     // filled part of this segment
-        if (share > 0) {
-            painter.save();
-            painter.setClipRect(QRectF(segment.left(), segment.top(), segment.width() * share, segment.height()));
-            painter.setBrush(color);
-            painter.drawRoundedRect(segment, 3, 3);
-            painter.restore();
+        QColor color = Theme::raised();
+        if (i < lit) {
+            color = Theme::good();
+            color.setAlphaF(qMin(1.0, 0.3 + 0.7 * i / 24.0));
         }
+        painter.setBrush(color);
+        painter.drawRoundedRect(QRectF(x + i * (segmentWidth + gap), centre - barHeight / 2.0, segmentWidth, barHeight), 2, 2);
     }
 }

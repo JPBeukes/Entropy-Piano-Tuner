@@ -59,6 +59,8 @@
 #include <QHBoxLayout>
 #include <QResizeEvent>
 #include <QStackedWidget>
+#include <QPushButton>
+#include <QFrame>
 #include <QPainter>
 #include <QMenu>
 #include <QMenuBar>
@@ -69,6 +71,8 @@
 #include "dialogs/shortcutsdialog.h"
 #include "keyboard/keyboardgraphicsview.h"
 #include "workflowstepbutton.h"
+#include "headerwidgets.h"
+#include "widgets/hoverpopover.h"
 #include "theme.h"
 #include "dialogs/autoclosingmessagebox.h"
 #include "dialogs/donotshowagainmessagebox.h"
@@ -83,74 +87,6 @@
 
 const int MAX_NUMBER_OF_INVALID_RECORDINGS_BEFORE_USER_INFORMATION = 3;
 
-///////////////////////////////////////////////////////////////////////////////
-/// \brief The head of the window: tools on the left, workflow tabs on the right.
-///
-/// The bar draws the line the tabs stand on. The selected tab paints over its
-/// part of the line, which joins it with the page below.
-///////////////////////////////////////////////////////////////////////////////
-class HeaderBar : public QWidget
-{
-public:
-    HeaderBar(QWidget *parent) : QWidget(parent) {
-        mLayout = new QHBoxLayout(this);
-        mLayout->setContentsMargins(0, 0, 0, 0);
-        mLayout->setSpacing(2);
-    }
-    QHBoxLayout *layout() const {return mLayout;}
-
-protected:
-    void paintEvent(QPaintEvent *) override {
-        QPainter p(this);
-        p.setPen(QPen(Theme::border(), 1));
-        p.drawLine(QPointF(0, height() - 0.5), QPointF(width(), height() - 0.5));
-    }
-
-private:
-    QHBoxLayout *mLayout;
-};
-
-///////////////////////////////////////////////////////////////////////////////
-/// \brief The tool buttons on the left of the head of the window.
-///
-/// Every button shows a symbol with its name below it.
-///////////////////////////////////////////////////////////////////////////////
-class HeaderTools : public QWidget
-{
-public:
-    HeaderTools(QWidget *parent) : QWidget(parent) {
-        mLayout = new QHBoxLayout(this);
-        mLayout->setContentsMargins(0, 0, 0, 3);
-        mLayout->setSpacing(0);
-        setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-    }
-
-    void addSeparator() {
-        mLayout->addSpacing(10);
-    }
-
-    void addAction(QAction *action) {
-        QToolButton *button = new QToolButton(this);
-        button->setObjectName("headerButton");
-        button->setDefaultAction(action);
-        button->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
-        button->setIconSize(QSize(18, 18));
-        button->setFocusPolicy(Qt::NoFocus);
-        button->setCursor(Qt::PointingHandCursor);
-        QFont labelFont(button->font());
-        labelFont.setPointSizeF(font().pointSizeF() * 0.85);
-        button->setFont(labelFont);
-        if (action->isCheckable()) {
-            // room for the longer name of the checked state, so nothing moves
-            button->setMinimumWidth(button->fontMetrics().horizontalAdvance(action->iconText() + "dd") + 16);
-        }
-        mLayout->addWidget(button);
-    }
-
-private:
-    QHBoxLayout *mLayout;
-};
-
 MainWindow::MainWindow(QWidget *parent) :
     QMainWindow(parent),
     mIconPostfix((QApplication::primaryScreen()->devicePixelRatio() > 1.5) ? "@2x" : ""),
@@ -160,21 +96,40 @@ MainWindow::MainWindow(QWidget *parent) :
     ui->setupUi(this);
     // Below the head of the window there are two pages: the tuner itself
     // (cards, graphs and keyboard) and the tutorial.
-    mPages = new QStackedWidget(this);
+    // They stand on a page in front of the band that carries the title bar
+    // and the tools.
+    setProperty("eptBandTitleBar", true);
+    ui->verticalLayout->setContentsMargins(0, 0, 0, 0);
+    ui->verticalLayout->setSpacing(0);
+    ui->guideBar->setVisible(false);    // its texts moved into the popovers of the step tabs
+
+    mPageFrame = new PageFrame(this);
+    QVBoxLayout *pageLayout = new QVBoxLayout(mPageFrame);
+    pageLayout->setContentsMargins(16, 14, 16, 10);
+    mPages = new QStackedWidget(mPageFrame);
+    pageLayout->addWidget(mPages);
     QWidget *workPage = new QWidget;
     mWorkLayout = new QVBoxLayout(workPage);
     mWorkLayout->setContentsMargins(0, 0, 0, 0);
-    mWorkLayout->setSpacing(ui->verticalLayout->spacing());
+    mWorkLayout->setSpacing(10);
     ui->verticalLayout->removeItem(ui->controlLayout);
+    ui->controlLayout->setSpacing(10);
     mWorkLayout->addLayout(ui->controlLayout);
     mWorkLayout->addWidget(ui->graphSplitter);
     mPages->addWidget(workPage);
-    ui->verticalLayout->addWidget(mPages);
-    ui->graphSplitter->setSizes(QList<int>() << 200 << 200);
-    ui->guideBar->setObjectName("guideBar");
-    ui->guideText->setObjectName("guideText");
-    ui->tuningCurveCaption->setObjectName("captionLabel");
-    ui->spectrumCaption->setObjectName("captionLabel");
+    ui->verticalLayout->addWidget(mPageFrame);
+    ui->graphSplitter->setSizes(QList<int>() << 300 << 200);
+    ui->tuningCurveLayout->setSpacing(6);
+    ui->spectrumLayout->setSpacing(6);
+    for (QLabel *caption : {ui->tuningCurveCaption, ui->spectrumCaption}) {
+        caption->setCursor(Qt::WhatsThisCursor);
+        caption->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+    }
+    auto paragraph = [](const QString &text) {
+        return QString("<p style=\"margin:0; line-height:135%;\">%1</p>").arg(text);
+    };
+    HoverPopover::attach(ui->tuningCurveCaption, [this, paragraph]() {return paragraph(mTuningCurveInfo);}, 280);
+    HoverPopover::attach(ui->spectrumCaption, [this, paragraph]() {return paragraph(mSpectrumInfo);}, 280);
 
     // this is in mm
     qreal maxDisplaySize = std::max(QGuiApplication::primaryScreen()->physicalSize().width(),
@@ -184,18 +139,18 @@ MainWindow::MainWindow(QWidget *parent) :
     // new DisplaySizeDefines(DS_XSMALL);
 
     mVolumeControlGroup = new VolumeControlGroupBox(this);
-    ui->controlLayout->addWidget(mVolumeControlGroup, 3);
+    ui->controlLayout->addWidget(mVolumeControlGroup, 27);
     QObject::connect(this, SIGNAL(modeChanged(OperationMode)), mVolumeControlGroup, SLOT(onModeChanged(OperationMode)));
     QObject::connect(mVolumeControlGroup, SIGNAL(refreshInputLevels()), this, SLOT(onResetNoiseLevel()));
     QObject::connect(mVolumeControlGroup, SIGNAL(muteMicroToggled(bool)), this, SLOT(onToggleMicroMute(bool)));
     QObject::connect(mVolumeControlGroup, SIGNAL(muteSpeakerToggled(bool)), this, SLOT(onToggleSpeakerMute(bool)));
 
     mSignalAnalyzerGroup = new SignalAnalyzerGroupBox(this);
-    ui->controlLayout->addWidget(mSignalAnalyzerGroup, 2);
+    ui->controlLayout->addWidget(mSignalAnalyzerGroup, 20);
     QObject::connect(this, SIGNAL(modeChanged(OperationMode)), mSignalAnalyzerGroup, SLOT(onModeChanged(OperationMode)));
 
     mTuningIndicatorGroup = new TuningIndicatorGroupBox(this);
-    ui->controlLayout->addWidget(mTuningIndicatorGroup, 3);
+    ui->controlLayout->addWidget(mTuningIndicatorGroup, 16);
     QObject::connect(this, SIGNAL(modeChanged(OperationMode)), mTuningIndicatorGroup, SLOT(onModeChanged(OperationMode)));
     mTuningIndicatorGroup->setVisible(false);   // only visible while tuning
 
@@ -211,9 +166,6 @@ MainWindow::MainWindow(QWidget *parent) :
     // head of the window, then the menus (which also list the actions of the head)
     mHeaderBar = new HeaderBar(this);
     ui->topLayout->insertWidget(0, mHeaderBar);
-    mHeaderTools = new HeaderTools(this);
-    mHeaderBar->layout()->addWidget(mHeaderTools, 0, Qt::AlignVCenter);
-    mHeaderBar->layout()->addStretch(1);
     createHeader();
     createActionsAndMenus();
 
@@ -263,7 +215,6 @@ MainWindow::MainWindow(QWidget *parent) :
     if (sizes.size() > 0) {
         ui->graphSplitter->setSizes(sizes);
     }
-    mActionShowGuide->setChecked(settings.value("mainwindow/showGuide", true).toBool());
     show();
 #else
     SHOW_DIALOG(this);
@@ -276,26 +227,25 @@ MainWindow::MainWindow(QWidget *parent) :
 
 void MainWindow::createHeader() {
     QHBoxLayout *layout = mHeaderBar->layout();
-
-    // Pause works like a mute switch: the tuner stops listening, the step
-    // stays as it is. Its button stands with the tools (createActionsAndMenus).
-    mPauseAction = new QAction(tr("Pause"), this);
-    mPauseAction->setCheckable(true);
-    mPauseAction->setShortcut(QKeySequence(Qt::Key_0));
-    Theme::setIcon(mPauseAction, Theme::ICON_PAUSE);
-    mPauseAction->setIconVisibleInMenu(false);
-    finishAction(mPauseAction, tr("Pause: the tuner stops listening, so nothing is recorded. Press again to listen."));
-    mPauseAction->setWhatsThis(mPauseAction->statusTip());
-    connect(mPauseAction, SIGNAL(toggled(bool)), this, SLOT(onPauseToggled(bool)));
+    layout->addStretch(1);      // the tools are put in front of it by createActionsAndMenus
 
     auto addStep = [this, layout](OperationMode mode, const QString &badge, const QString &title,
                                   const QString &key, const QString &what) {
+        if (mode != MODE_RECORDING) {
+            layout->addWidget(new StepArrow(this));
+        }
         WorkflowStepButton *b = new WorkflowStepButton(badge, title, key, this);
         b->setWhatsThis(what);
-        b->setToolTip(QString("%1 (%2)").arg(what, key));
         layout->addWidget(b);
         // The state of the tabs follows the mode (see syncModeButtons), a click only asks for it.
         connect(b, &QAbstractButton::clicked, this, [this, mode]() {selectMode(mode);});
+        // what to do in this step, told when the mouse rests on its tab
+        HoverPopover::attach(b, [this, mode, title, key]() {
+            return QString("<p style=\"margin:0 0 4px 0;\"><b>%1</b></p>"
+                           "<p style=\"margin:0 0 6px 0; line-height:135%;\">%2</p>").arg(title, guideText(mode))
+                   + QString("<p style=\"margin:0; color:%1;\">%2</p>")
+                     .arg(Theme::textMuted().name(), tr("Shortcut: %1").arg(key));
+        }, 300, true);
         mModeToolButtons[mode] = b;
         mStepButtons[mode] = b;
     };
@@ -319,21 +269,23 @@ void MainWindow::selectMode(OperationMode mode) {
 void MainWindow::syncModeButtons() {
     // One of the three tabs is always selected. The core starts in its idle
     // mode, which has no tab: the tab of the last step stands in for it.
+    // While the tutorial is on the page, the page belongs to its tab instead.
     const OperationMode shown = (mCurrentMode == MODE_IDLE) ? mLastWorkMode : mCurrentMode;
+    const bool tutorial = mActionTutorial && mActionTutorial->isChecked();
     for (int i = 0; i < MODE_COUNT; ++i) {
-        if (mModeToolButtons[i]) {mModeToolButtons[i]->setChecked(i == shown);}
+        if (mModeToolButtons[i]) {mModeToolButtons[i]->setChecked(i == shown && !tutorial);}
         if (mModeActions[i]) {mModeActions[i]->setChecked(i == shown);}
     }
 }
 
-void MainWindow::onPauseToggled(bool paused) {
-    mPauseAction->setIconText(paused ? tr("Paused") : tr("Pause"));
-    // pausing is muting the microphone, the two switches move together
-    QAction *mute = mVolumeControlGroup->muteMicroAction();
-    if (mute->isChecked() != paused) {mute->setChecked(paused);}
-    mSignalAnalyzerGroup->setPaused(paused);
+void MainWindow::onMicMuted(bool muted) {
+    mSignalAnalyzerGroup->setPaused(muted);
     updateRecorderStatus();
     updateGuide();
+}
+
+bool MainWindow::micMuted() const {
+    return mVolumeControlGroup && mVolumeControlGroup->muteMicroAction()->isChecked();
 }
 
 OperationMode MainWindow::suggestedStep() const {
@@ -347,7 +299,7 @@ void MainWindow::openAtSuggestedStep() {
     // comes next, so that noise in the room can not change its recordings.
     updateProgress();
     mSuppressSavePrompt = true;
-    mPauseAction->setChecked(true);
+    mVolumeControlGroup->muteMicroAction()->setChecked(true);
     selectMode(suggestedStep());
 }
 
@@ -425,8 +377,6 @@ void MainWindow::createActionsAndMenus() {
         connect(action, &QAction::triggered, this, [this, mode]() {selectMode(mode);});
         mModeActions[entry.mode] = action;
     }
-    menuWorkflow->addSeparator();
-    menuWorkflow->addAction(mPauseAction);
     syncModeButtons();
     menuWorkflow->addSeparator();
     add(menuWorkflow, tr("Next step"), keys(QKeySequence(Qt::Key_Tab)), this, SLOT(onSelectNextMode()));
@@ -461,11 +411,6 @@ void MainWindow::createActionsAndMenus() {
     mActionGraphs = add(menuView, tr("Graphs"), keys(QKeySequence(Qt::CTRL | Qt::Key_G)), this, SLOT(onOpenPlots()),
                         tr("Show inharmonicity, recorded and calculated pitches as graphs"));
     menuView->addSeparator();
-    mActionShowGuide = add(menuView, tr("Show guide"), keys(QKeySequence(Qt::Key_H)), nullptr, nullptr,
-                           tr("Show or hide the line that tells what to do next"));
-    mActionShowGuide->setCheckable(true);
-    mActionShowGuide->setChecked(true);
-    connect(mActionShowGuide, SIGNAL(toggled(bool)), this, SLOT(onShowGuide(bool)));
     QAction *actionSwitchTheme = mActionTheme = add(menuView, tr("Switch theme"), keys(QKeySequence(Qt::Key_T)), this, SLOT(onCycleTheme()),
                                      tr("Switch between the appearance of the system, light and dark"));
     Theme::setIcon(actionSwitchTheme, Theme::ICON_THEME);
@@ -485,7 +430,7 @@ void MainWindow::createActionsAndMenus() {
     // -------------------------------- Audio --------------------------------
     QMenu *menuAudio = ui->menuBar->addMenu(tr("&Audio"));
     menuAudio->addAction(mVolumeControlGroup->muteMicroAction());
-    connect(mVolumeControlGroup->muteMicroAction(), &QAction::toggled, mPauseAction, &QAction::setChecked);
+    connect(mVolumeControlGroup->muteMicroAction(), SIGNAL(toggled(bool)), this, SLOT(onMicMuted(bool)));
     if (mVolumeControlGroup->muteSpeakerAction()) {
         menuAudio->addAction(mVolumeControlGroup->muteSpeakerAction());
     }
@@ -565,14 +510,19 @@ void MainWindow::createActionsAndMenus() {
         action->setIconVisibleInMenu(false);
     }
 
-    // the most used tools as buttons on the right of the head
+    // The tools in the head: three plain buttons, then tabs that share their
+    // lines. Only the tutorial is a real tab, it is shown on the page.
     mActionTheme->setIconText(tr("Theme"));
-    for (QAction *action : {mActionOpen, mActionSave, mActionEditPianoDataSheet, mActionGraphs,
-                            mActionOptions, mActionTutorial, mActionShortcuts, mActionTheme}) {
-        mHeaderTools->addAction(action);
+    QHBoxLayout *headerLayout = mHeaderBar->layout();
+    int position = 0;
+    for (QAction *action : {mActionOpen, mActionSave, mActionTheme}) {
+        headerLayout->insertWidget(position++, new HeaderToolButton(action, HeaderToolButton::PLAIN, this));
     }
-    mHeaderTools->addSeparator();
-    mHeaderTools->addAction(mPauseAction);
+    JoinedTabs *toolTabs = new JoinedTabs(this);
+    for (QAction *action : {mActionEditPianoDataSheet, mActionGraphs, mActionOptions, mActionTutorial, mActionShortcuts}) {
+        toolTabs->addTab(new HeaderToolButton(action, HeaderToolButton::TAB, toolTabs));
+    }
+    headerLayout->insertWidget(position++, toolTabs);
 
     connect(Theme::Notifier::instance(), SIGNAL(changed()), this, SLOT(onThemeChanged()));
     connect(qApp, &QGuiApplication::applicationStateChanged, this, [](Qt::ApplicationState state) {
@@ -593,8 +543,16 @@ void MainWindow::onThemeChanged() {
     mActionTheme->setToolTip(tr("Theme: %1. Press T to switch between the appearance of the system, light and dark.")
                              .arg(Theme::modeName(Theme::mode())));
     updateGraphCaptions();
-    ui->guideText->setText(QString());      // the key caps carry colours
     updateGuide();
+    if (mTutorialPage) {
+        // the page is built again in the new colours when it is opened next
+        const bool open = mActionTutorial->isChecked();
+        mActionTutorial->setChecked(false);
+        mPages->removeWidget(mTutorialPage);
+        mTutorialPage->deleteLater();
+        mTutorialPage = nullptr;
+        if (open) {mActionTutorial->setChecked(true);}
+    }
 }
 
 void MainWindow::changeEvent(QEvent *event) {
@@ -665,7 +623,6 @@ void MainWindow::closeEvent(QCloseEvent *event)
             sizes.push_back(QVariant(s));
         }
         settings.setValue("splitterSizes/graphSplitter", sizes);
-        settings.setValue("mainwindow/showGuide", mActionShowGuide->isChecked());
 #endif
 
         event->accept();
@@ -1034,58 +991,95 @@ void MainWindow::onEscape() {
 }
 
 void MainWindow::onShowTutorial(bool show) {
-    if (show && !mTutorialBrowser) {
+    if (show && !mTutorialPage) {
         // the page is built when it is needed for the first time
-        QTextBrowser *edit = mTutorialBrowser = new QTextBrowser;
-        edit->setOpenExternalLinks(true);
-        edit->setReadOnly(true);
-        QString languageStr(QLocale().name());
-        languageStr = languageStr.left(languageStr.indexOf("_"));
-        QFile manual(":/tutorial/tutorial_" + languageStr + ".html");
+        mTutorialPage = new QWidget;
+        QVBoxLayout *layout = new QVBoxLayout(mTutorialPage);
+        layout->setContentsMargins(20, 14, 20, 14);
+        layout->setSpacing(22);
 
-        // function to read all text from the given file
-        auto readAllFromFile = [](QFile &f) {
-            QTextStream in(&f);
-            return in.readAll();
+        auto label = [](const QString &text, int pixelSize, int weight, const QColor &color) {
+            QLabel *l = new QLabel(text);
+            QFont f(l->font());
+            f.setPixelSize(pixelSize);
+            f.setWeight(weight);
+            l->setFont(f);
+            l->setWordWrap(true);
+            l->setStyleSheet(QString("color: %1; background: transparent;").arg(color.name()));
+            return l;
         };
 
-        // load manual logic (use english if language not found)
-        QString text;
-        if (!manual.open(QFile::ReadOnly | QFile::Text)) {
-            LogW("Manual not found for language %s. Using english as fallback.",
-                    languageStr.toStdString().c_str());
+        QVBoxLayout *intro = new QVBoxLayout;
+        intro->setSpacing(6);
+        intro->addWidget(label(tr("Getting started"), 26, QFont::Bold, Theme::text()));
+        QLabel *lead = label(tr("Tuning takes three steps. Each step has its own tab at the top right, and you can come back "
+                                "to this tutorial at any time from the toolbar."), 15, QFont::Normal, Theme::textMuted());
+        lead->setMaximumWidth(760);
+        intro->addWidget(lead);
+        layout->addLayout(intro);
 
-            // use english as fallback
-            QFile enManual(":/tutorial/tutorial_en.html");
-            if (!enManual.open(QFile::ReadOnly | QFile::Text)) {
-                LogE("Engish manual not found. Maybe the location of the manual changed?");
-                text = "No manual found. Please use the online manual instead.";
-            } else {
-                text = readAllFromFile(enManual);
-            }
-        } else {
-            text = readAllFromFile(manual);
+        QHBoxLayout *steps = new QHBoxLayout;
+        steps->setSpacing(16);
+        struct Step {QString head; QString title; QString text;};
+        const QList<Step> stepList = {
+            {tr("STEP 1, KEY 1"), tr("Record"),
+             tr("Play each key once, firmly, and let it ring. The dot above the key turns blue when the key is recorded.")},
+            {tr("STEP 2, KEY 2"), tr("Calculate"),
+             tr("Work out the tuning curve from your recordings. The green line in the pitch graph shows where each key should end up.")},
+            {tr("STEP 3, KEY 3"), tr("Tune"),
+             tr("Play a key and turn its pin until the marker of the tuning indicator sits in the middle. The dot turns green once the key is in tune.")},
+        };
+        for (const Step &step : stepList) {
+            QFrame *card = new QFrame;
+            card->setStyleSheet(QString("QFrame { background: %1; border: none; border-radius: 8px; }").arg(Theme::raised().name()));
+            QVBoxLayout *cardLayout = new QVBoxLayout(card);
+            cardLayout->setContentsMargins(18, 18, 18, 18);
+            cardLayout->setSpacing(8);
+            cardLayout->addWidget(label(step.head, 12, QFont::DemiBold, Theme::accent()));
+            cardLayout->addWidget(label(step.title, 17, QFont::DemiBold, Theme::text()));
+            cardLayout->addWidget(label(step.text, 14, QFont::Normal, Theme::text()));
+            cardLayout->addStretch(1);
+            steps->addWidget(card, 1);
         }
+        layout->addLayout(steps);
 
-        // replace media content
-        text.replace(QRegExp("SRC=\"([^\"]*)\""), "SRC=\":/tutorial/\\1\"");
-        edit->document()->setDefaultStyleSheet("a { color: #1a5fb4; }");
-        edit->setText(text);
-        // The tutorial is written in black on white, show it on paper.
-        edit->setStyleSheet("QTextBrowser { background: #f4f1ea; color: #111111; }");
-        edit->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
-        QScroller::grabGesture(edit);
-        mPages->addWidget(edit);
+        QVBoxLayout *tips = new QVBoxLayout;
+        tips->setSpacing(8);
+        tips->addWidget(label(tr("Tips"), 14, QFont::DemiBold, Theme::text()));
+        tips->addWidget(label(tr("Rest the mouse on a step tab or on the title of a graph to read what it is for."), 14, QFont::Normal, Theme::text()));
+        tips->addWidget(label(tr("Use Mute mic and Mute speakers while you talk or play reference tones. A piano that was just opened starts with the microphone muted."), 14, QFont::Normal, Theme::text()));
+        tips->addWidget(label(tr("If the tuner does not recognise a key, select it on the keyboard and press Return to lock it, then play it again."), 14, QFont::Normal, Theme::text()));
+        tips->addWidget(label(tr("Press ? at any time to see every keyboard shortcut."), 14, QFont::Normal, Theme::text()));
+        layout->addLayout(tips);
+
+        QHBoxLayout *buttons = new QHBoxLayout;
+        QPushButton *back = new QPushButton(tr("Back to tuning"));
+        back->setObjectName("cardButton");
+        back->setCursor(Qt::PointingHandCursor);
+        back->setFocusPolicy(Qt::NoFocus);
+        connect(back, &QPushButton::clicked, this, [this]() {mActionTutorial->setChecked(false);});
+        buttons->addWidget(back);
+        QPushButton *manual = new QPushButton(tr("Open the full manual"));
+        manual->setObjectName("cardButton");
+        manual->setCursor(Qt::PointingHandCursor);
+        manual->setFocusPolicy(Qt::NoFocus);
+        connect(manual, SIGNAL(clicked(bool)), this, SLOT(onManual()));
+        buttons->addWidget(manual);
+        buttons->addStretch(1);
+        layout->addLayout(buttons);
+        layout->addStretch(1);
+
+        mPages->addWidget(mTutorialPage);
     }
 
-    mPages->setCurrentIndex(show ? 1 : 0);
-    if (show) {
-        mTutorialBrowser->setFocus();
-    } else {
+    if (mTutorialPage) {
+        mPages->setCurrentWidget(show ? mTutorialPage : mPages->widget(0));
+    }
+    mPageFrame->setCardColored(show);
+    if (!show) {
         mKeyboardGraphicsView->setFocus();
     }
-    ui->guideText->setText(QString());
-    updateGuide();
+    syncModeButtons();
 }
 
 void MainWindow::onManual() {
@@ -1250,12 +1244,11 @@ void MainWindow::updateProgress() {
     updateGuide();
 }
 
-void MainWindow::updateGuide() {
-    if (!mModeToolButtons[MODE_RECORDING]) {return;}
-
+QString MainWindow::guideText(OperationMode mode) const {
     using Theme::keyCap;
     const bool allRecorded = mNumberOfKeys > 0 && mRecordedKeys == mNumberOfKeys;
     const bool allComputed = mNumberOfKeys > 0 && mComputedKeys == mNumberOfKeys;
+    const bool current = (mode == mCurrentMode);
     const int selected = mKeyboardGraphicsView ? mKeyboardGraphicsView->getSelectedKeyIndex() : -1;
     const bool locked = selected >= 0 && mKeyboardGraphicsView->getSelectedKeyState() == piano::STATE_FORCED;
     QString selectedName;
@@ -1263,123 +1256,133 @@ void MainWindow::updateGuide() {
         selectedName = QString::fromStdString(mCore->getPianoManager()->getPiano().getKeyboard().getNoteName(selected));
     }
 
-    const bool paused = mPauseAction && mPauseAction->isChecked();
-
     QString text;
-    if (mActionTutorial && mActionTutorial->isChecked()) {
-        text = tr("Tutorial. Press %1 or the Tutorial button again to go back to the tuner, which keeps running meanwhile.")
-                .arg(keyCap("Esc"));
-        if (ui->guideText->text() != text) {ui->guideText->setText(text);}
-        return;
-    }
-    if (paused && (mCurrentMode == MODE_RECORDING || mCurrentMode == MODE_TUNING)) {
-        text = (mCurrentMode == MODE_RECORDING)
-                ? tr("Paused: the tuner is not listening, nothing is recorded. Press %1 to listen and record keys.").arg(keyCap("0"))
-                : tr("Paused: the tuner is not listening. Press %1 to listen and tune.").arg(keyCap("0"));
-        if (ui->guideText->text() != text) {ui->guideText->setText(text);}
-        return;
-    }
-    switch (mCurrentMode) {
-    case MODE_IDLE:
-        if (mRecordedKeys == 0) {
-            text = tr("Welcome. Tuning takes three steps: record every key, calculate the tuning curve, then tune. "
-                      "Press %1 to start recording.").arg(keyCap("1"));
-        } else if (!allRecorded) {
-            text = tr("Paused. %1 keys still have to be recorded. Press %2 to continue recording.")
-                    .arg(mNumberOfKeys - mRecordedKeys).arg(keyCap("1"));
-        } else if (!allComputed) {
-            text = tr("Paused. All keys are recorded. Press %1 to calculate the tuning curve.").arg(keyCap("2"));
-        } else {
-            text = tr("Paused. The tuning curve is ready. Press %1 to tune the piano.").arg(keyCap("3"));
-        }
-        break;
+    switch (mode) {
     case MODE_RECORDING:
-        if (locked) {
+        if (current && locked) {
             text = tr("Locked on %1: the next keystroke is recorded as this key, whatever the tuner hears. "
                       "Press %2 to unlock.").arg("<b>" + selectedName + "</b>", keyCap("Return"));
-        } else if (mInvalidRecordings >= 2) {
+        } else if (current && mInvalidRecordings >= 2) {
             text = tr("The tuner could not recognise the last keystrokes. Select the key with the arrow keys or the mouse "
                       "and press %1 to lock it, then play it again.").arg(keyCap("Return"));
         } else if (allRecorded) {
-            text = tr("All keys are recorded. Press %1 to calculate the tuning curve, or play a key again to replace its recording.")
+            text = tr("All keys are recorded. Play a key again to replace its recording. Press %1 to calculate the tuning curve.")
                     .arg(keyCap("2"));
         } else {
             text = tr("Play one key at a time, firmly, and let it ring until the red dot disappears. "
-                      "The tuner recognises the key by itself. Press %1 to jump to the next missing key.").arg(keyCap("N"));
+                      "The tuner recognises the key by itself. %1 of %2 keys are recorded. Press %3 to jump to the next missing key.")
+                    .arg(mRecordedKeys).arg(mNumberOfKeys).arg(keyCap("N"));
         }
         break;
     case MODE_CALCULATION:
         if (mCalculationRunning) {
             text = tr("Calculating the tuning curve. Press %1 to stop.").arg(keyCap("Return"));
         } else if (allComputed) {
-            text = tr("The tuning curve is ready. Press %1 to tune the piano. Drag the green curve up or down to adjust single keys by hand.")
-                    .arg(keyCap("3"));
+            text = tr("The tuning curve is ready. Recalculate after changing options. Drag the green curve to adjust single keys by hand. "
+                      "Press %1 to start tuning.").arg(keyCap("3"));
         } else if (!allRecorded) {
-            text = tr("%1 keys are not recorded yet. Record them first with %2, the calculation needs every key.")
+            text = tr("%1 keys are not recorded yet. The calculation needs every key, record them first with %2.")
                     .arg(mNumberOfKeys - mRecordedKeys).arg(keyCap("1"));
         } else {
-            text = tr("Press %1 to calculate the tuning curve from your recordings.").arg(keyCap("Return"));
+            text = tr("Calculate the tuning curve from your recordings: open this step and press %1.").arg(keyCap("Return"));
         }
         break;
     case MODE_TUNING:
         if (mComputedKeys == 0) {
             text = tr("There is no tuning curve yet. Calculate it first with %1.").arg(keyCap("2"));
         } else {
-            text = tr("Play a key and turn its tuning pin until the marker rests in the middle and turns green. "
-                      "Use %1 %2 to choose a key yourself, %3 switches between spectrum and stroboscope.")
-                    .arg(keyCap(QString(QChar(0x2190))), keyCap(QString(QChar(0x2192))), keyCap("Space"));
+            text = tr("Play a key and turn its pin until the marker sits in the middle and turns green. "
+                      "%1 of %2 keys are in tune. %3 switches between spectrum and stroboscope.")
+                    .arg(mKeysInTune).arg(mNumberOfKeys).arg(keyCap("Space"));
         }
         break;
     default:
         break;
     }
 
-    if (ui->guideText->text() != text) {
-        ui->guideText->setText(text);
+    if (micMuted() && mode != MODE_CALCULATION) {
+        text += " " + tr("The microphone is muted, press %1 to listen.").arg(keyCap("M"));
+    }
+    return text;
+}
+
+void MainWindow::updateGuide() {
+    if (!mModeToolButtons[MODE_RECORDING] || !mKeyboardGraphicsView) {return;}
+
+    // What the guide line used to say is in the popovers of the step tabs.
+    // Things that need attention right now are also told in the status bar.
+    const bool listeningStep = (mCurrentMode == MODE_RECORDING || mCurrentMode == MODE_TUNING);
+    const int selected = mKeyboardGraphicsView->getSelectedKeyIndex();
+    const bool locked = selected >= 0 && mKeyboardGraphicsView->getSelectedKeyState() == piano::STATE_FORCED;
+
+    QString notice;
+    if (listeningStep && micMuted()) {
+        notice = tr("Microphone muted: the tuner is not listening. Press M or the Mic muted button to listen.");
+    } else if (mCurrentMode == MODE_RECORDING && locked && mCore) {
+        notice = tr("Locked on %1: the next keystroke is recorded as this key. Press Return to unlock.")
+                .arg(QString::fromStdString(mCore->getPianoManager()->getPiano().getKeyboard().getNoteName(selected)));
+    } else if (mCurrentMode == MODE_RECORDING && mInvalidRecordings >= 2) {
+        notice = tr("Keystroke not recognised. Select the key and press Return to lock it, then play it again.");
+    }
+    if (notice != mGuideNotice) {
+        mGuideNotice = notice;
+        if (!notice.isEmpty()) {
+            statusBar()->showMessage(notice);
+        } else if (statusBar()->currentMessage() == mShownNotice) {
+            statusBar()->clearMessage();    // only if nothing newer is shown
+        }
+        mShownNotice = notice;
     }
 }
 
 void MainWindow::updateGraphCaptions() {
     // a coloured line as used in the graph, followed by its meaning
     auto legend = [](const QColor &color, const QString &name) {
-        return QString("&nbsp;&nbsp;&nbsp;<span style=\"color:%1;\">%2</span>&nbsp;%3")
+        return QString("&nbsp;&nbsp;&nbsp;&nbsp;<span style=\"color:%1;\">%2</span>&nbsp;%3")
                 .arg(color.name(), QString(QChar(0x25AC)), name);
     };
+    auto title = [](const QString &name) {return QString("<b>%1</b>").arg(name);};
 
     QString curve;
     switch (mCurrentMode) {
     case MODE_RECORDING:
-        curve = tr("<b>Pitch of each key</b>, relative to equal temperament, 10 cents per line")
+        curve = title(tr("Pitch of each key"))
                 + legend(Theme::info(), tr("recorded pitch"))
                 + legend(Theme::gridStrong(), tr("inharmonicity"));
+        mTuningCurveInfo = tr("Shows each key's recorded pitch relative to equal temperament. Each horizontal line is 10 cents. "
+                              "The grey line is the measured inharmonicity of the strings.");
         break;
     case MODE_CALCULATION:
-        curve = tr("<b>Tuning curve</b>, relative to equal temperament, 10 cents per line")
-                + legend(Theme::good(), tr("calculated target (drag to adjust)"))
+        curve = title(tr("Tuning curve"))
+                + legend(Theme::good(), tr("calculated target"))
                 + legend(Theme::gridStrong(), tr("recorded pitch"));
+        mTuningCurveInfo = tr("Shows the calculated target of each key relative to equal temperament. Each horizontal line is 10 cents. "
+                              "Drag the green line of a key up or down to adjust it by hand.");
         break;
     case MODE_TUNING:
-        curve = tr("<b>Distance to the target</b> of each key, the green band is in tune")
+        curve = title(tr("Distance to the target"))
                 + legend(Theme::bad(), tr("current pitch"))
                 + legend(Theme::overpull(), tr("overpull"));
+        mTuningCurveInfo = tr("Shows how far each key is from its calculated target. Keys inside the green band are in tune.");
         break;
     default:
-        curve = tr("<b>Pitch of each key</b>, relative to equal temperament, 10 cents per line")
+        curve = title(tr("Pitch of each key"))
                 + legend(Theme::info(), tr("recorded pitch"))
                 + legend(Theme::bad(), tr("tuned pitch"));
+        mTuningCurveInfo = tr("Shows each key's pitch relative to equal temperament. Each horizontal line is 10 cents.");
         break;
     }
     ui->tuningCurveCaption->setText(curve);
 
-    ui->spectrumCaption->setText(tr("<b>Spectrum</b> of the last keystroke, each key of the piano is one column")
+    ui->spectrumCaption->setText(title(tr("Spectrum"))
                                  + legend(Theme::bad(), tr("spectrum"))
                                  + legend(Theme::info(), tr("partials found")));
+    mSpectrumInfo = tr("The spectrum of the last keystroke. Each column is one key of the piano.");
 }
 
 void MainWindow::updateRecorderStatus() {
     if (!mSignalAnalyzerGroup) {return;}
-    const bool paused = mPauseAction && mPauseAction->isChecked();
-    const bool listening = (mCurrentMode == MODE_RECORDING || mCurrentMode == MODE_TUNING) && !paused;
+    const bool listening = (mCurrentMode == MODE_RECORDING || mCurrentMode == MODE_TUNING) && !micMuted();
     if (!listening) {
         mSignalAnalyzerGroup->setStatus(tr("Paused"));
         return;
@@ -1394,10 +1397,6 @@ void MainWindow::updateRecorderStatus() {
 void MainWindow::onShortcuts() {
     ShortcutsDialog dialog(ui->menuBar, this);
     dialog.exec();
-}
-
-void MainWindow::onShowGuide(bool show) {
-    ui->guideBar->setVisible(show);
 }
 
 void MainWindow::onConfirm() {

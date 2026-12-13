@@ -23,6 +23,8 @@
 #include <QObject>
 #include <QString>
 #include <QTimer>
+#include <QPointer>
+#include <QWidget>
 #include <QStringList>
 
 class MainWindow;
@@ -60,6 +62,7 @@ private:
     QStringList mSteps;
     int mStep = 0;
     int mPicture = 0;
+    QPointer<QWidget> mHovered;
     QTimer mStepTimer;
     QTimer mDialogTimer;
 };

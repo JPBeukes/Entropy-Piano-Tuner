@@ -47,7 +47,9 @@ enum Mode {
 };
 
 // surfaces
-QColor window();        ///< Window background
+QColor band();          ///< Menu band of the main window: title bar and tools
+QColor page();          ///< The page in front of the band, carries the cards
+QColor window();        ///< Background of dialogs (same as the page)
 QColor surface();       ///< Cards and graphs
 QColor raised();        ///< Buttons and input fields
 QColor border();        ///< Hairlines around cards
@@ -72,6 +74,9 @@ QColor overpull();      ///< Overpull markers
 // piano keys
 QColor keyWhite();
 QColor keyBlack();
+
+/// A colour made transparent: tint(accent(), 18) is 18 percent accent.
+QColor tint(const QColor &color, int percent);
 
 /// Install style, palette and style sheet using the stored choice of the user.
 void apply(QApplication &app);

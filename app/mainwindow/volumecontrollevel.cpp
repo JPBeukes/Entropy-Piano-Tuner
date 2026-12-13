@@ -64,12 +64,14 @@ void VolumeControlLevel::setThresholds(double stopLevel, double onLevel)
 
 QSize VolumeControlLevel::sizeHint() const
 {
-    return QSize(220, 12 + 6 + fontMetrics().height() + 2);
+    QFont small(font());
+    small.setPixelSize(11);
+    return QSize(260, 4 + 14 + 4 + 2 + QFontMetrics(small).height());
 }
 
 QSize VolumeControlLevel::minimumSizeHint() const
 {
-    return QSize(120, sizeHint().height());
+    return QSize(160, sizeHint().height());
 }
 
 void VolumeControlLevel::paintEvent(QPaintEvent *)
@@ -77,36 +79,44 @@ void VolumeControlLevel::paintEvent(QPaintEvent *)
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
 
-    const qreal trackHeight = 12;
-    const QRectF track(0.5, 0.5, width() - 1, trackHeight);
+    // a row of steps, lit from the left up to the level
+    const int segments = 48;
+    const qreal gap = 3;
+    const qreal top = 4;
+    const qreal barHeight = 14;
+    const qreal segmentWidth = (width() - gap * (segments - 1)) / segments;
     const qreal level = maximum() > 0 ? static_cast<qreal>(value()) / maximum() : 0;
+    const int lit = qRound(level * segments);
 
-    // track
-    QPainterPath trackPath;
-    trackPath.addRoundedRect(track, trackHeight / 2, trackHeight / 2);
-    p.fillPath(trackPath, Theme::raised());
+    p.setPen(Qt::NoPen);
+    for (int i = 0; i < segments; ++i) {
+        const qreal position = (i + 0.5) / segments;
+        QColor color = Theme::raised();
+        if (i < lit) {
+            // pale while still below the level where a recording ends,
+            // green once the level is high enough to start one
+            if (position < mStopLevel) {color = Theme::tint(Theme::info(), 45);}
+            else if (position >= mOnLevel) {color = Theme::good();}
+            else {color = Theme::info();}
+        }
+        p.setBrush(color);
+        p.drawRoundedRect(QRectF(i * (segmentWidth + gap), top, segmentWidth, barHeight), 2, 2);
+    }
 
-    // level: grey while too quiet, blue in between, green once it triggers
-    QColor fill = Theme::textMuted();
-    if (level >= mOnLevel) {fill = Theme::good();}
-    else if (level >= mStopLevel) {fill = Theme::info();}
-    p.save();
-    p.setClipPath(trackPath);
-    p.fillRect(QRectF(track.left(), track.top(), track.width() * level, track.height()), fill);
-    p.restore();
-    p.setPen(QPen(Theme::border(), 1));
-    p.drawPath(trackPath);
-
-    // threshold ticks with their names
-    const QFontMetrics fm(fontMetrics());
+    // the two thresholds with their names
+    QFont small(font());
+    small.setPixelSize(11);
+    p.setFont(small);
+    const QFontMetrics fm(small);
     auto drawThreshold = [&](double position, const QString &name) {
-        const qreal x = track.left() + track.width() * position;
-        p.setPen(QPen(Theme::text(), 1.5));
-        p.drawLine(QPointF(x, track.top() - 0.5), QPointF(x, track.bottom() + 5));
+        const qreal x = qBound<qreal>(1, width() * position, width() - 1);
+        p.setPen(Qt::NoPen);
+        p.setBrush(Theme::text());
+        p.drawRoundedRect(QRectF(x - 1, top - 4, 2, barHeight + 8), 1, 1);
         p.setPen(Theme::textMuted());
         const int w = fm.horizontalAdvance(name);
-        qreal tx = qBound<qreal>(0, x - w / 2.0, width() - w);
-        p.drawText(QPointF(tx, track.bottom() + 6 + fm.ascent()), name);
+        const qreal tx = qBound<qreal>(0, x - w * 0.4, width() - w);
+        p.drawText(QPointF(tx, top + barHeight + 4 + 2 + fm.ascent()), name);
     };
     drawThreshold(mStopLevel, tr("Off"));
     drawThreshold(mOnLevel, tr("On"));

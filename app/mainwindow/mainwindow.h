@@ -49,8 +49,8 @@ class WorkflowStepButton;
 class QStackedWidget;
 class QVBoxLayout;
 class QTextBrowser;
-class HeaderTools;
 class HeaderBar;
+class PageFrame;
 
 namespace Ui {
 class MainWindow;
@@ -186,6 +186,15 @@ private:
     /// \brief Update the sentence that tells the user what to do next.
     void updateGuide();
 
+    ///////////////////////////////////////////////////////////////////////////////
+    /// \brief What to do in a step, as rich text for the popover of its tab.
+    /// \param mode : The mode of the step
+    ///////////////////////////////////////////////////////////////////////////////
+    QString guideText(OperationMode mode) const;
+
+    /// \brief Is the microphone muted?
+    bool micMuted() const;
+
     /// \brief Update the captions and legends above the two graphs.
     void updateGraphCaptions();
 
@@ -267,16 +276,22 @@ private:
     QAction *mActionShortcuts = nullptr;
     QAction *mActionTutorial = nullptr;
     QAction *mActionShare = nullptr;
-    QAction *mActionShowGuide = nullptr;
     QAction *mActionTheme = nullptr;
-    QAction *mPauseAction = nullptr;
-    HeaderTools *mHeaderTools = nullptr;
     HeaderBar *mHeaderBar = nullptr;
 
     /// Pages below the head of the window: the tuner and the tutorial
     QStackedWidget *mPages = nullptr;
     QVBoxLayout *mWorkLayout = nullptr;
-    QTextBrowser *mTutorialBrowser = nullptr;
+    QWidget *mTutorialPage = nullptr;
+    PageFrame *mPageFrame = nullptr;
+
+    /// Explanations shown when the mouse rests on the titles of the graphs
+    QString mTuningCurveInfo;
+    QString mSpectrumInfo;
+
+    /// What the status bar says about the state of the current step
+    QString mGuideNotice;
+    QString mShownNotice;
     QAction *mThemeActions[3] = {nullptr, nullptr, nullptr};
     QMenu *mMenuFile = nullptr;
     QMenu *mMenuHelp = nullptr;
@@ -420,10 +435,10 @@ public slots:
     void onModeIdle(bool);
 
     ///////////////////////////////////////////////////////////////////////////////
-    /// \brief Slot of the pause button: stop or resume listening, like a mute switch.
+    /// \brief Slot called when the microphone is muted or unmuted.
     ///
     ///////////////////////////////////////////////////////////////////////////////
-    void onPauseToggled(bool paused);
+    void onMicMuted(bool muted);
 
     ///////////////////////////////////////////////////////////////////////////////
     /// \brief Slot to switch to recording mode.
@@ -479,8 +494,6 @@ public slots:
     /// \brief Slot to show the overview of all keyboard shortcuts
     void onShortcuts();
 
-    /// \brief Slot to show or hide the guide below the workflow steps
-    void onShowGuide(bool show);
 
     ///////////////////////////////////////////////////////////////////////////////
     /// \brief Slot of the Return key.

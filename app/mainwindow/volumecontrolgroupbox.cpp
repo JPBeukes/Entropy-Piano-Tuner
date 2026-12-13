@@ -32,7 +32,7 @@ QToolButton *createCardButton(QAction *action) {
     button->setObjectName("cardButton");
     button->setDefaultAction(action);
     button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    button->setIconSize(QSize(16, 16));
+    button->setIconSize(QSize(14, 14));
     button->setFocusPolicy(Qt::NoFocus);
     button->setCursor(Qt::PointingHandCursor);
     return button;
@@ -54,7 +54,7 @@ VolumeControlGroupBox::VolumeControlGroupBox(QWidget *parent) :
     setSizePolicy(QSizePolicy::MinimumExpanding, QSizePolicy::Minimum);
 
     QVBoxLayout *mainLayout = qobject_cast<QVBoxLayout*>(mMainWidgetContainer->layout());
-    mainLayout->setSpacing(8);
+    mainLayout->setSpacing(6);
 
     mVolumeControlLevel = new VolumeControlLevel(this);
     mainLayout->addWidget(mVolumeControlLevel);
@@ -91,8 +91,6 @@ VolumeControlGroupBox::VolumeControlGroupBox(QWidget *parent) :
         buttonLayout->addWidget(createCardButton(mMuteSpeakerAction));
     }
 
-    mainLayout->addStretch();
-
     // some rudementary values
     updateLevels(0.1, 0.5);
 
@@ -108,6 +106,7 @@ void VolumeControlGroupBox::onRefreshClicked() {
 }
 
 void VolumeControlGroupBox::onMicroMuteToggled(bool b) {
+    mMuteMicroAction->setIconText(b ? tr("Mic muted") : tr("Mute mic"));
     emit muteMicroToggled(b);
     if (b) {
         mVolumeControlLevel->setValue(0);
@@ -115,5 +114,6 @@ void VolumeControlGroupBox::onMicroMuteToggled(bool b) {
 }
 
 void VolumeControlGroupBox::onSpeakerMuteToggled(bool b) {
+    mMuteSpeakerAction->setIconText(b ? tr("Speakers muted") : tr("Mute speakers"));
     emit muteSpeakerToggled(b);
 }

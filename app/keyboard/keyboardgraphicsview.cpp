@@ -40,6 +40,7 @@
 #include "fullscreenkeyboarddialog.h"
 #include "displaysize.h"
 #include <QPainter>
+#include <cmath>
 #include "theme.h"
 
 using piano::STATE_FORCED;
@@ -224,6 +225,7 @@ void KeyboardGraphicsView::handleMessage(MessagePtr m) {
     }
     case Message::MSG_PROJECT_FILE: {
         auto mpf(std::static_pointer_cast<MessageProjectFile>(m));
+        mConcertPitch = mpf->getPiano().getConcertPitch();
         mKeyboard = &mpf->getPiano().getKeyboard();
         changeTotalNumberOfKeys(mpf->getPiano().getKeyboard().getNumberOfKeys(), mpf->getPiano().getKeyboard().getKeyNumberOfA4());
         break;
@@ -377,34 +379,39 @@ void KeyboardGraphicsView::updateColorMarker(int8_t key0) {
         return;  // an error occurred
     }
 
-    bool recorded(mKeyboard->at(key0).isRecorded());
-    mMarkerPixmapItems[key0]->setPixmap(getPixmapForKeyRecordingState(recorded));
+    mMarkerPixmapItems[key0]->setPixmap(getPixmapForKeyRecordingState(markerState(key0)));
 }
 
-QPixmap KeyboardGraphicsView::getPixmapForKeyRecordingState(bool recorded) {
+int KeyboardGraphicsView::markerState(int8_t key0) const {
+    const Key &key = mKeyboard->at(key0);
+    // in tune: within 3 cents of the calculated pitch, as in the tuning curve
+    const double target = key.getComputedFrequency() * mConcertPitch / 440.0;
+    if (target > 0 && key.getTunedFrequency() > 0) {
+        const double cents = 1200.0 * std::log2(key.getTunedFrequency() / target);
+        if (std::fabs(cents) <= 3.0) {return 2;}
+    }
+    return key.isRecorded() ? 1 : 0;
+}
+
+QPixmap KeyboardGraphicsView::getPixmapForKeyRecordingState(int state) {
     // Markers are drawn once in a 64 x 64 box (the size the scene scales from):
-    // a filled green dot for a recorded key, a faint ring for a missing one.
-    static QPixmap pixmaps[2];
+    // a faint dot for a key that is not recorded, a blue dot for a recorded
+    // key and a green dot for a key that is in tune.
+    static QPixmap pixmaps[3];
     static int generation = -1;
     if (generation != Theme::generation()) {
         generation = Theme::generation();
-        pixmaps[0] = pixmaps[1] = QPixmap();
+        pixmaps[0] = pixmaps[1] = pixmaps[2] = QPixmap();
     }
-    QPixmap &pixmap = pixmaps[recorded ? 1 : 0];
+    QPixmap &pixmap = pixmaps[qBound(0, state, 2)];
     if (pixmap.isNull()) {
         pixmap = QPixmap(64, 64);
         pixmap.fill(Qt::transparent);
         QPainter painter(&pixmap);
         painter.setRenderHint(QPainter::Antialiasing);
-        if (recorded) {
-            painter.setPen(Qt::NoPen);
-            painter.setBrush(Theme::good());
-            painter.drawEllipse(QRectF(10, 10, 44, 44));
-        } else {
-            painter.setPen(QPen(Theme::gridStrong().darker(120), 6));
-            painter.setBrush(Qt::NoBrush);
-            painter.drawEllipse(QRectF(14, 14, 36, 36));
-        }
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(state == 2 ? Theme::good() : (state == 1 ? Theme::info() : Theme::raised()));
+        painter.drawEllipse(QRectF(9, 9, 46, 46));
     }
     return pixmap;
 }
@@ -465,7 +472,7 @@ void KeyboardGraphicsView::changeTotalNumberOfKeys(int keys, int keyA) {
     // big gradient as shadow
     QLinearGradient shadowGradient(0, 0, 0, KEY_HEIGHT);
     shadowGradient.setSpread(QGradient::PadSpread);
-    shadowGradient.setColorAt(0.9, QColor(0, 0, 0, 160));
+    shadowGradient.setColorAt(0.9, QColor(0, 0, 0, Theme::isDark() ? 160 : 0));
     shadowGradient.setColorAt(1, Qt::transparent);
     QGraphicsRectItem *shadowItem = mScene.addRect(0, 0, KEY_WIDTH * keys, KEY_HEIGHT, Qt::NoPen, QBrush(shadowGradient));
     shadowItem->setPos(0, KEY_SPACING_TO_MARKERS);
@@ -479,11 +486,12 @@ void KeyboardGraphicsView::changeTotalNumberOfKeys(int keys, int keyA) {
         auto keyColorType = mKeyboard->getKeyColor(i);
         QString keyText = QString::fromStdString(mKeyboard->getNoteName(i));
 
-        QPen borderpen(QBrush(QColor(0x05, 0x06, 0x08)), PEN_THIN_LINE);
+        // white keys are parted by a light line, black keys have no outline of their own
+        QPen borderpen(QBrush(keyColorType == KC_BLACK ? Theme::keyBlack() : Theme::grid()), PEN_THIN_LINE);
         borderpen.setCosmetic(true);
 
         // marker pixmaps
-        QGraphicsPixmapItem *pixmapItem = mScene.addPixmap(getPixmapForKeyRecordingState(mKeyboard->at(i).isRecorded()));
+        QGraphicsPixmapItem *pixmapItem = mScene.addPixmap(getPixmapForKeyRecordingState(markerState(i)));
         pixmapItem->setPos(i * KEY_WIDTH + KEY_MARKERS_MARGIN, 0);
         // 64 is the size of the picture
         pixmapItem->setScale(KEY_WIDTH / 64.0);
@@ -502,7 +510,7 @@ void KeyboardGraphicsView::changeTotalNumberOfKeys(int keys, int keyA) {
             // white key
             // only A's are black, all others are gray
             if ((i + 1200 - mKeyNumberOfA) % 12 == 0) {
-                textColor = QColor(0x50, 0x55, 0x60);
+                textColor = QColor(0x6a, 0x70, 0x7c);
             } else {
                 textColor = Qt::lightGray;
                 keyText.clear();
