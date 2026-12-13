@@ -1,12 +1,12 @@
 # Local Apple Silicon build
 
-Built on Jacques's Mac with macOS 26.7.3, Xcode's macOS 26.1 SDK,
+Built on an Apple Silicon Mac with macOS 26.7.3, Xcode's macOS 26.1 SDK,
 Homebrew Qt 5.15.19 and native arm64 output. CMake is not used by this project.
 
-Open the application from the parent workspace:
+Open the application (the build folders lie beside this checkout, the path below is relative to it):
 
 ```sh
-open /Users/jpb/Local/piano-tuner/build-arm64/bin/entropypianotuner.app
+open ../build-arm64/bin/entropypianotuner.app
 ```
 
 Rebuild from this checkout:
