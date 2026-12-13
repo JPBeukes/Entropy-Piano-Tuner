@@ -252,25 +252,5 @@ void PageFrame::setCardColored(bool cardColored) {
 
 void PageFrame::paintEvent(QPaintEvent *) {
     QPainter p(this);
-    p.setRenderHint(QPainter::Antialiasing);
-    p.fillRect(rect(), Theme::band());
-
-    const qreal r = Header::PAGE_RADIUS;
-    const qreal top = -Header::EDGE;        // the corner starts on the line that the head draws
-    QPainterPath page;
-    page.moveTo(0, height());
-    page.lineTo(0, top + r);
-    page.arcTo(QRectF(0, top, 2 * r, 2 * r), 180, -90);
-    page.lineTo(width(), top);
-    page.lineTo(width(), height());
-    page.closeSubpath();
-    p.fillPath(page, mCardColored ? Theme::surface() : Theme::page());
-
-    QPainterPath corner;
-    corner.moveTo(0.5, top + r + 2);
-    corner.lineTo(0.5, top + r);
-    corner.arcTo(QRectF(0.5, top + 0.5, 2 * r, 2 * r), 180, -90);
-    p.setPen(QPen(Theme::border(), 1));
-    p.setBrush(Qt::NoBrush);
-    p.drawPath(corner);
+    p.fillRect(rect(), mCardColored ? Theme::surface() : Theme::page());
 }

@@ -40,7 +40,7 @@ const int TAB_RISE = 6;
 const int EDGE = 1;                                         ///< The line along the top of the page
 const int HEIGHT = TAB_HEIGHT + TAB_RISE + EDGE;            ///< Height of the whole head
 const int RADIUS = 8;
-const int PAGE_RADIUS = 12;                                 ///< Round corner of the page at the top left
+const int PAGE_RADIUS = 0;                                  ///< Corner of the page at the top left (square)
 
 /// Paint the body of a tab into a widget of Header::HEIGHT.
 void paintTab(QPainter &p, const QRectF &rect, bool selected, bool hovered);
@@ -124,7 +124,7 @@ protected:
 };
 
 ///////////////////////////////////////////////////////////////////////////////
-/// \brief The page in front of the band. Its top left corner is round.
+/// \brief The page in front of the band.
 ///////////////////////////////////////////////////////////////////////////////
 class PageFrame : public QWidget
 {

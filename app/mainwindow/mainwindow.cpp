@@ -229,6 +229,17 @@ void MainWindow::createHeader() {
     QHBoxLayout *layout = mHeaderBar->layout();
     layout->addStretch(1);      // the tools are put in front of it by createActionsAndMenus
 
+    // The tutorial is a page like the steps, so it is a tab like theirs.
+    mTutorialTab = new WorkflowStepButton("?", tr("Tutorial"), "F1", this);
+    mTutorialTab->setSubtitle(tr("Getting started"));
+    mTutorialTab->setToolTip(tr("Read how to tune a piano with this program (F1)"));
+    layout->addWidget(mTutorialTab);
+    layout->addSpacing(12);
+    connect(mTutorialTab, &QAbstractButton::clicked, this, [this]() {
+        mActionTutorial->setChecked(true);
+        syncModeButtons();      // a click on the selected tab must not unselect it
+    });
+
     auto addStep = [this, layout](OperationMode mode, const QString &badge, const QString &title,
                                   const QString &key, const QString &what) {
         if (mode != MODE_RECORDING) {
@@ -276,6 +287,7 @@ void MainWindow::syncModeButtons() {
         if (mModeToolButtons[i]) {mModeToolButtons[i]->setChecked(i == shown && !tutorial);}
         if (mModeActions[i]) {mModeActions[i]->setChecked(i == shown);}
     }
+    if (mTutorialTab) {mTutorialTab->setChecked(tutorial);}
 }
 
 void MainWindow::onMicMuted(bool muted) {
@@ -510,19 +522,15 @@ void MainWindow::createActionsAndMenus() {
         action->setIconVisibleInMenu(false);
     }
 
-    // The tools in the head: three plain buttons, then tabs that share their
-    // lines. Only the tutorial is a real tab, it is shown on the page.
+    // The tools in the head, as plain buttons on the left. The tutorial is
+    // not among them: it is a page, so it has a tab beside the steps.
     mActionTheme->setIconText(tr("Theme"));
     QHBoxLayout *headerLayout = mHeaderBar->layout();
     int position = 0;
-    for (QAction *action : {mActionOpen, mActionSave, mActionTheme}) {
+    for (QAction *action : {mActionOpen, mActionSave, mActionTheme, mActionEditPianoDataSheet,
+                            mActionGraphs, mActionOptions, mActionShortcuts}) {
         headerLayout->insertWidget(position++, new HeaderToolButton(action, HeaderToolButton::PLAIN, this));
     }
-    JoinedTabs *toolTabs = new JoinedTabs(this);
-    for (QAction *action : {mActionEditPianoDataSheet, mActionGraphs, mActionOptions, mActionTutorial, mActionShortcuts}) {
-        toolTabs->addTab(new HeaderToolButton(action, HeaderToolButton::TAB, toolTabs));
-    }
-    headerLayout->insertWidget(position++, toolTabs);
 
     connect(Theme::Notifier::instance(), SIGNAL(changed()), this, SLOT(onThemeChanged()));
     connect(qApp, &QGuiApplication::applicationStateChanged, this, [](Qt::ApplicationState state) {
@@ -540,6 +548,10 @@ void MainWindow::onThemeChanged() {
     for (int mode = 0; mode < 3; ++mode) {
         if (mThemeActions[mode]) {mThemeActions[mode]->setChecked(Theme::mode() == mode);}
     }
+    // the symbol shows the choice: half circle for the system, sun for light, moon for dark
+    Theme::setIcon(mActionTheme, Theme::mode() == Theme::MODE_LIGHT ? Theme::ICON_THEME_LIGHT
+                               : (Theme::mode() == Theme::MODE_DARK ? Theme::ICON_THEME_DARK : Theme::ICON_THEME));
+    mActionTheme->setIconVisibleInMenu(false);
     mActionTheme->setToolTip(tr("Theme: %1. Press T to switch between the appearance of the system, light and dark.")
                              .arg(Theme::modeName(Theme::mode())));
     updateGraphCaptions();

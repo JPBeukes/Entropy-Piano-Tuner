@@ -34,6 +34,7 @@
 #include <QWidget>
 #include <QWindow>
 #include <QTimer>
+#include <cmath>
 
 #ifdef Q_OS_MACOS
 #include "platforms/osx/osxnativewrapper.h"
@@ -429,6 +430,25 @@ void drawIcon(QPainter &p, Icon id, const QColor &color, bool crossedOut) {
         p.fillPath(half, color);
         break;
     }
+    case ICON_THEME_LIGHT: {    // sun
+        p.drawEllipse(QPointF(10, 10), 3.4, 3.4);
+        for (int i = 0; i < 8; ++i) {
+            const qreal angle = i * 3.14159265358979 / 4.0;
+            const QPointF direction(std::cos(angle), std::sin(angle));
+            p.drawLine(QPointF(10, 10) + direction * 6.0, QPointF(10, 10) + direction * 8.0);
+        }
+        break;
+    }
+    case ICON_THEME_DARK: {     // moon
+        QPainterPath moon;
+        moon.moveTo(15.8, 12.2);
+        moon.cubicTo(11.2, 13.6, 6.6, 9.6, 8.2, 4.2);
+        moon.cubicTo(3.6, 5.6, 2.2, 11.6, 5.8, 14.8);
+        moon.cubicTo(9.2, 17.8, 14.4, 16.4, 15.8, 12.2);
+        moon.closeSubpath();
+        p.drawPath(moon);
+        break;
+    }
     case ICON_MICROPHONE: {
         p.drawRoundedRect(QRectF(7.5, 2.5, 5, 9), 2.5, 2.5);
         QPainterPath holder;
@@ -513,7 +533,9 @@ QIcon icon(Icon id) {
 void setIcon(QAction *action, Icon id) {
     action->setProperty("eptIcon", static_cast<int>(id));
     action->setIcon(icon(id));
-    gIconActions.append(QPointer<QAction>(action));
+    if (!gIconActions.contains(QPointer<QAction>(action))) {
+        gIconActions.append(QPointer<QAction>(action));
+    }
 }
 
 //-----------------------------------------------------------------------------

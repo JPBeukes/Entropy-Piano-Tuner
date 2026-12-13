@@ -283,6 +283,7 @@ private:
     QStackedWidget *mPages = nullptr;
     QVBoxLayout *mWorkLayout = nullptr;
     QWidget *mTutorialPage = nullptr;
+    WorkflowStepButton *mTutorialTab = nullptr;
     PageFrame *mPageFrame = nullptr;
 
     /// Explanations shown when the mouse rests on the titles of the graphs
