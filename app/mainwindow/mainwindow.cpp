@@ -183,6 +183,7 @@ MainWindow::MainWindow(QWidget *parent) :
 
     for (int i = 0; i < MODE_COUNT; ++i) {
         mModeToolButtons[i] = nullptr;
+        mStepButtons[i] = nullptr;
         mModeActions[i] = nullptr;
     }
 
@@ -253,34 +254,81 @@ MainWindow::MainWindow(QWidget *parent) :
 //-----------------------------------------------------------------------------
 
 void MainWindow::createHeader() {
-    QButtonGroup *group = new QButtonGroup(this);
     QHBoxLayout *layout = mHeaderBar->layout();
 
-    auto addStep = [this, group, layout](OperationMode mode, const QString &badge, const QString &title,
-                                         const QString &key, const QString &what, const char *slot) {
+    // Pause is not a step of the work, so it is a button beside the tabs. It
+    // stops the tuner from listening, e.g. while talking or between two steps.
+    mPauseAction = new QAction(tr("Pause"), this);
+    mPauseAction->setCheckable(true);
+    mPauseAction->setShortcut(QKeySequence(Qt::Key_0));
+    Theme::setIcon(mPauseAction, Theme::ICON_PAUSE);
+    mPauseAction->setIconVisibleInMenu(false);
+    finishAction(mPauseAction, tr("Pause: the tuner does not listen and nothing is recorded. Press again to go back to the step."));
+    mPauseAction->setWhatsThis(mPauseAction->statusTip());
+    connect(mPauseAction, SIGNAL(triggered(bool)), this, SLOT(onTogglePause()));
+
+    QToolButton *pauseButton = new QToolButton(this);
+    pauseButton->setObjectName("headerButton");
+    pauseButton->setDefaultAction(mPauseAction);
+    pauseButton->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+    pauseButton->setIconSize(QSize(18, 18));
+    pauseButton->setFocusPolicy(Qt::NoFocus);
+    pauseButton->setCursor(Qt::PointingHandCursor);
+    QFont labelFont(pauseButton->font());
+    labelFont.setPointSizeF(font().pointSizeF() * 0.85);
+    pauseButton->setFont(labelFont);
+    pauseButton->setMinimumWidth(pauseButton->fontMetrics().horizontalAdvance(tr("Paused")) + 18);
+    layout->addWidget(pauseButton, 0, Qt::AlignVCenter);
+    layout->addSpacing(8);
+    mModeToolButtons[MODE_IDLE] = pauseButton;
+
+    auto addStep = [this, layout](OperationMode mode, const QString &badge, const QString &title,
+                                  const QString &key, const QString &what) {
         WorkflowStepButton *b = new WorkflowStepButton(badge, title, key, this);
-        group->addButton(b);
         b->setWhatsThis(what);
         b->setToolTip(QString("%1 (%2)").arg(what, key));
         layout->addWidget(b);
-        connect(b, SIGNAL(toggled(bool)), this, slot);
+        // The state of the tabs follows the mode (see syncModeButtons), a click only asks for it.
+        connect(b, &QAbstractButton::clicked, this, [this, mode]() {selectMode(mode);});
         mModeToolButtons[mode] = b;
-        return b;
+        mStepButtons[mode] = b;
     };
 
     // the tabs stand on the right, in the order of the work
-    WorkflowStepButton *idleButton =
-    addStep(MODE_IDLE, QString(QChar(0x2016)), tr("Idle"), "0",
-            tr("Pause: the tuner does not listen and nothing is recorded"), SLOT(onModeIdle(bool)));
-    idleButton->setSubtitle(tr("Not listening"));
-    addStep(MODE_RECORDING, "1", tr("Record"), "1",
-            tr("Step 1: record every key of the piano once"), SLOT(onModeRecord(bool)));
-    addStep(MODE_CALCULATION, "2", tr("Calculate"), "2",
-            tr("Step 2: calculate the tuning curve from the recordings"), SLOT(onModeCalculate(bool)));
-    addStep(MODE_TUNING, "3", tr("Tune"), "3",
-            tr("Step 3: tune the strings to the calculated pitches"), SLOT(onModeTune(bool)));
+    addStep(MODE_RECORDING, "1", tr("Record"), "1", tr("Step 1: record every key of the piano once"));
+    addStep(MODE_CALCULATION, "2", tr("Calculate"), "2", tr("Step 2: calculate the tuning curve from the recordings"));
+    addStep(MODE_TUNING, "3", tr("Tune"), "3", tr("Step 3: tune the strings to the calculated pitches"));
 
-    idleButton->setChecked(true);
+    syncModeButtons();
+}
+
+void MainWindow::selectMode(OperationMode mode) {
+    setMode(mode);
+    syncModeButtons();
+}
+
+void MainWindow::syncModeButtons() {
+    for (int i = 0; i < MODE_COUNT; ++i) {
+        if (mModeToolButtons[i] && i != MODE_IDLE) {mModeToolButtons[i]->setChecked(i == mCurrentMode);}
+        if (mModeActions[i]) {mModeActions[i]->setChecked(i == mCurrentMode);}
+    }
+    if (mPauseAction) {
+        const bool paused = mCurrentMode == MODE_IDLE;
+        mPauseAction->setChecked(paused);
+        mPauseAction->setIconText(paused ? tr("Paused") : tr("Pause"));
+    }
+}
+
+void MainWindow::onTogglePause() {
+    if (mCurrentMode != MODE_IDLE) {
+        selectMode(MODE_IDLE);
+    } else if (mLastWorkMode != MODE_IDLE) {
+        selectMode(mLastWorkMode);
+    } else {
+        // nothing to go back to
+        syncModeButtons();
+        statusBar()->showMessage(tr("Choose a step: 1 Record, 2 Calculate or 3 Tune"), 5000);
+    }
 }
 
 //-----------------------------------------------------------------------------
@@ -343,10 +391,8 @@ void MainWindow::createActionsAndMenus() {
 
     // ----------------------------- Workflow -----------------------------
     QMenu *menuWorkflow = ui->menuBar->addMenu(tr("&Workflow"));
-    QActionGroup *modeGroup = new QActionGroup(this);
     struct ModeEntry {OperationMode mode; QString text; Qt::Key key;};
     const QList<ModeEntry> modeEntries = {
-        {MODE_IDLE, tr("Idle"), Qt::Key_0},
         {MODE_RECORDING, tr("Step 1: Record"), Qt::Key_1},
         {MODE_CALCULATION, tr("Step 2: Calculate"), Qt::Key_2},
         {MODE_TUNING, tr("Step 3: Tune"), Qt::Key_3},
@@ -355,14 +401,13 @@ void MainWindow::createActionsAndMenus() {
         QAction *action = add(menuWorkflow, entry.text, keys(QKeySequence(entry.key)), nullptr, nullptr,
                               mModeToolButtons[entry.mode]->whatsThis());
         action->setCheckable(true);
-        modeGroup->addAction(action);
-        // the buttons own the state, see MSG_MODE_CHANGED
-        connect(action, &QAction::triggered, mModeToolButtons[entry.mode], [this, entry]() {
-            mModeToolButtons[entry.mode]->setChecked(true);
-        });
+        const OperationMode mode = entry.mode;
+        connect(action, &QAction::triggered, this, [this, mode]() {selectMode(mode);});
         mModeActions[entry.mode] = action;
     }
-    mModeActions[MODE_IDLE]->setChecked(true);
+    menuWorkflow->addSeparator();
+    menuWorkflow->addAction(mPauseAction);
+    syncModeButtons();
     menuWorkflow->addSeparator();
     add(menuWorkflow, tr("Next step"), keys(QKeySequence(Qt::Key_Tab)), this, SLOT(onSelectNextMode()));
     add(menuWorkflow, tr("Previous step"), keys(QKeySequence(Qt::SHIFT | Qt::Key_Tab)), this, SLOT(onSelectPreviousMode()));
@@ -632,9 +677,9 @@ void MainWindow::handleMessage(MessagePtr m) {
     case Message::MSG_MODE_CHANGED: {
         auto mmc(std::static_pointer_cast<MessageModeChanged>(m));
 
-        // check the correct step button and menu entry
-        mModeToolButtons[mmc->getMode()]->setChecked(true);
-        mModeActions[mmc->getMode()]->setChecked(true);
+        // show the mode in the tabs, the pause button and the menu
+        if (mmc->getMode() != MODE_IDLE) {mLastWorkMode = mmc->getMode();}
+        syncModeButtons();
         mRecorderState = RS_WAITING;
         mInvalidRecordings = 0;
         updateRecorderStatus();
@@ -1048,13 +1093,11 @@ void MainWindow::onModeTune(bool checked) {
 }
 
 void MainWindow::onSelectNextMode() {
-    OperationMode mode = static_cast<OperationMode>((mCurrentMode + 1) % MODE_COUNT);
-    mModeToolButtons[mode]->setChecked(true);
+    selectMode(static_cast<OperationMode>((mCurrentMode + 1) % MODE_COUNT));
 }
 
 void MainWindow::onSelectPreviousMode() {
-    OperationMode mode = static_cast<OperationMode>((mCurrentMode - 1 + MODE_COUNT) % MODE_COUNT);
-    mModeToolButtons[mode]->setChecked(true);
+    selectMode(static_cast<OperationMode>((mCurrentMode - 1 + MODE_COUNT) % MODE_COUNT));
 }
 
 void MainWindow::onToggleFullscreen() {
@@ -1147,21 +1190,20 @@ void MainWindow::updateProgress() {
     const bool allRecorded = mNumberOfKeys > 0 && mRecordedKeys == mNumberOfKeys;
     const bool allComputed = mNumberOfKeys > 0 && mComputedKeys == mNumberOfKeys;
 
-    mModeToolButtons[MODE_RECORDING]->setSubtitle(tr("%1 of %2 recorded").arg(mRecordedKeys).arg(mNumberOfKeys));
-    mModeToolButtons[MODE_RECORDING]->setDone(allRecorded);
+    mStepButtons[MODE_RECORDING]->setSubtitle(tr("%1 of %2 recorded").arg(mRecordedKeys).arg(mNumberOfKeys));
+    mStepButtons[MODE_RECORDING]->setDone(allRecorded);
 
     QString calculation;
     if (mCalculationRunning) {calculation = tr("Calculating");}
     else if (allComputed) {calculation = tr("Curve ready");}
     else if (mComputedKeys > 0) {calculation = tr("Needs recalculation");}
     else {calculation = tr("Not calculated yet");}
-    mModeToolButtons[MODE_CALCULATION]->setSubtitle(calculation);
-    mModeToolButtons[MODE_CALCULATION]->setDone(allComputed && !mCalculationRunning);
+    mStepButtons[MODE_CALCULATION]->setSubtitle(calculation);
+    mStepButtons[MODE_CALCULATION]->setDone(allComputed && !mCalculationRunning);
 
-    mModeToolButtons[MODE_TUNING]->setSubtitle(tr("%1 of %2 in tune").arg(mKeysInTune).arg(mNumberOfKeys));
-    mModeToolButtons[MODE_TUNING]->setDone(allComputed && mKeysInTune == mNumberOfKeys);
+    mStepButtons[MODE_TUNING]->setSubtitle(tr("%1 of %2 in tune").arg(mKeysInTune).arg(mNumberOfKeys));
+    mStepButtons[MODE_TUNING]->setDone(allComputed && mKeysInTune == mNumberOfKeys);
 
-    mModeToolButtons[MODE_IDLE]->setSubtitle(mCurrentMode == MODE_IDLE ? tr("Not listening") : tr("Pause"));
 
     if (mStatusPitchLabel) {
         mStatusPitchLabel->setText(tr("A4 = %1 Hz").arg(concertPitch, 0, 'f', 1));
@@ -1190,12 +1232,12 @@ void MainWindow::updateGuide() {
             text = tr("Welcome. Tuning takes three steps: record every key, calculate the tuning curve, then tune. "
                       "Press %1 to start recording.").arg(keyCap("1"));
         } else if (!allRecorded) {
-            text = tr("%1 keys still have to be recorded. Press %2 to continue recording.")
+            text = tr("Paused. %1 keys still have to be recorded. Press %2 to continue recording.")
                     .arg(mNumberOfKeys - mRecordedKeys).arg(keyCap("1"));
         } else if (!allComputed) {
-            text = tr("All keys are recorded. Press %1 to calculate the tuning curve.").arg(keyCap("2"));
+            text = tr("Paused. All keys are recorded. Press %1 to calculate the tuning curve.").arg(keyCap("2"));
         } else {
-            text = tr("The tuning curve is ready. Press %1 to tune the piano.").arg(keyCap("3"));
+            text = tr("Paused. The tuning curve is ready. Press %1 to tune the piano.").arg(keyCap("3"));
         }
         break;
     case MODE_RECORDING:
@@ -1314,7 +1356,7 @@ void MainWindow::onConfirm() {
 
 void MainWindow::onToggleCalculation() {
     if (mCurrentMode != MODE_CALCULATION) {
-        mModeToolButtons[MODE_CALCULATION]->setChecked(true);
+        selectMode(MODE_CALCULATION);
     }
     if (mCurrentMode == MODE_CALCULATION && mCalculationProgressGroup) {
         mCalculationProgressGroup->startCancelPressed();

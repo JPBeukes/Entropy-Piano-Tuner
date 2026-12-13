@@ -45,7 +45,7 @@ UiSnapshot::UiSnapshot(MainWindow *mainWindow) :
     const QString steps = QString::fromLocal8Bit(qgetenv("EPT_SNAPSHOT_STEPS"));
     if (steps.isEmpty()) {
         mSteps << "" << "Step 1: Record" << "Next key" << "Step 2: Calculate" << "Step 3: Tune"
-               << "Idle" << "Keyboard shortcuts" << "Edit piano data sheet" << "Options" << "Graphs"
+               << "Pause" << "Keyboard shortcuts" << "Edit piano data sheet" << "Options" << "Graphs"
                << "Tutorial" << "About" << "Switch theme" << "Step 1: Record" << "Switch theme" << "Step 3: Tune";
     } else {
         mSteps = steps.split(',');

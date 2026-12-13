@@ -211,6 +211,7 @@ void install() {
         "                           border-radius: 6px; padding: 3px 7px; color: %text; }"
         "QToolButton#headerButton:hover { background: %raised; border-color: %border; }"
         "QToolButton#headerButton:pressed { background: %border; }"
+        "QToolButton#headerButton:checked { background: %accent; border-color: %accent; color: %oncolor; }"
         "QToolButton#headerButton::menu-indicator { image: none; }"
 
         // small round buttons inside cards
@@ -449,6 +450,11 @@ void drawIcon(QPainter &p, Icon id, const QColor &color, bool crossedOut) {
         p.setBrush(color);
         p.drawRoundedRect(QRectF(5, 5, 10, 10), 1.5, 1.5);
         break;
+    case ICON_PAUSE:
+        p.setBrush(color);
+        p.drawRoundedRect(QRectF(5.5, 4.5, 3, 11), 1, 1);
+        p.drawRoundedRect(QRectF(11.5, 4.5, 3, 11), 1, 1);
+        break;
     }
 
     if (crossedOut) {
@@ -477,8 +483,10 @@ QIcon icon(Icon id) {
     result.addPixmap(iconPixmap(id, text(), false), QIcon::Normal, QIcon::Off);
     result.addPixmap(iconPixmap(id, textDisabled(), false), QIcon::Disabled, QIcon::Off);
     // checked: used by the mute buttons, which turn red
+    // and by the pause button, which takes the accent colour
     const bool mutes = (id == ICON_MICROPHONE || id == ICON_SPEAKER);
-    result.addPixmap(iconPixmap(id, mutes ? onColor() : text(), mutes), QIcon::Normal, QIcon::On);
+    const bool filled = mutes || id == ICON_PAUSE;
+    result.addPixmap(iconPixmap(id, filled ? onColor() : text(), mutes), QIcon::Normal, QIcon::On);
     return result;
 }
 

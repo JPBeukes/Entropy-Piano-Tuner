@@ -225,7 +225,23 @@ private:
     QToolBar *mFileToolBar = nullptr;
 
     /// Buttons of the workflow steps, one for each mode.
-    WorkflowStepButton *mModeToolButtons[OperationMode::MODE_COUNT];
+    /// The entry of the idle mode is the pause button, the others are the tabs.
+    QAbstractButton *mModeToolButtons[OperationMode::MODE_COUNT];
+
+    /// The tabs of the three steps (no entry for the idle mode)
+    WorkflowStepButton *mStepButtons[OperationMode::MODE_COUNT];
+
+    /// The step that was active before the pause, MODE_IDLE if there was none
+    OperationMode mLastWorkMode = MODE_IDLE;
+
+    ///////////////////////////////////////////////////////////////////////////////
+    /// \brief Switch to a mode and show it in the head of the window.
+    /// \param mode : The new mode
+    ///////////////////////////////////////////////////////////////////////////////
+    void selectMode(OperationMode mode);
+
+    /// \brief Check the button of the current mode and uncheck all others.
+    void syncModeButtons();
 
     /// Menu actions of the modes, kept in step with the buttons.
     QAction *mModeActions[OperationMode::MODE_COUNT];
@@ -241,6 +257,7 @@ private:
     QAction *mActionShare = nullptr;
     QAction *mActionShowGuide = nullptr;
     QAction *mActionTheme = nullptr;
+    QAction *mPauseAction = nullptr;
     HeaderTools *mHeaderTools = nullptr;
     HeaderBar *mHeaderBar = nullptr;
     QAction *mThemeActions[3] = {nullptr, nullptr, nullptr};
@@ -378,6 +395,12 @@ public slots:
     ///
     ///////////////////////////////////////////////////////////////////////////////
     void onModeIdle(bool);
+
+    ///////////////////////////////////////////////////////////////////////////////
+    /// \brief Slot of the pause button: pause, or go back to the step before the pause.
+    ///
+    ///////////////////////////////////////////////////////////////////////////////
+    void onTogglePause();
 
     ///////////////////////////////////////////////////////////////////////////////
     /// \brief Slot to switch to recording mode.
