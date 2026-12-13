@@ -22,7 +22,6 @@
 #include <iostream>
 #include <QDebug>
 #include <QThread>
-#include <QMediaPlayer>
 #include <QFile>
 #include <QResource>
 #include <QFileOpenEvent>
@@ -179,41 +178,6 @@ void TunerApplication::start() {
 void TunerApplication::stop() {
     if (!mCore) {return;}
     mCore->stop();
-}
-
-void TunerApplication::playStartupSound() {
-    // play a startup sound
-#ifdef __linux__
-    QString fileName="startup_sound.ogg";
-#else
-    QString fileName="startup_sound.mp3";
-#endif
-
-    // first copy startup sound from resource location to disk
-    // it cannot be played out a resource file
-    QFile audioFile(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/" + fileName);
-    if (!audioFile.exists()) {
-        // file does not exists yet, copy it
-        QFile::copy(":/media/audio/" + fileName, audioFile.fileName());
-    } else {
-        if (audioFile.size() != QResource(":/media/audio/" + fileName).size()) {
-            // size changed, this usually means a new size, remove and copy
-            audioFile.remove();
-            QFile::copy(":/media/audio/" + fileName, audioFile.fileName());
-        }
-    }
-
-    // file should exist now
-    EptAssert(audioFile.exists(), "Audio file should exist now");
-
-    // play the actual sound
-    QMediaPlayer *player = new QMediaPlayer(this);
-    player->setMedia(QUrl::fromLocalFile(audioFile.fileName()));
-    player->setVolume(50);
-    player->play();
-    if (player->error() != QMediaPlayer::NoError) {
-        LogW("Error in QMediaPlayer: %s", player->errorString().toStdString().c_str());
-    }
 }
 
 bool TunerApplication::openFile(QString filePath, bool cached) {

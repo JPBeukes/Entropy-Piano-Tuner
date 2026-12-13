@@ -28,5 +28,5 @@ if [[ -n "$PIANO" ]]; then
     cp "$PIANO" "$OUT/piano-copy.ept"
     ARGS=("$OUT/piano-copy.ept")
 fi
-EPT_PROFILE=snapshot EPT_NO_STARTUP_SOUND=1 EPT_NO_AUDIO_INPUT=1 EPT_SNAPSHOT_DIR="$OUT" EPT_SNAPSHOT_STEPS="${3:-}" \
+EPT_PROFILE=snapshot EPT_NO_AUDIO_INPUT=1 EPT_SNAPSHOT_DIR="$OUT" EPT_SNAPSHOT_STEPS="${3:-}" \
     QT_QPA_PLATFORM=offscreen "$APP/Contents/MacOS/entropypianotuner" "${ARGS[@]+"${ARGS[@]}"}"

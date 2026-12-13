@@ -31,8 +31,6 @@
         <file>icons/help-context.png</file>
         <file>icons/application-exit.png</file>
         <file>icons/update-information.png</file>
-        <file>audio/startup_sound.ogg</file>
-        <file>audio/startup_sound.mp3</file>
         <file>icons/mathematical_plot.png</file>
         <file>icons/view-fullscreen.png</file>
         <file>icons/go-first.png</file>
