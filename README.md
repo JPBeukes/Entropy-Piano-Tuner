@@ -5,6 +5,11 @@ For general information about the software have a look at the [homepage](http://
 
 ## Building
 
+### Apple Silicon local build
+
+For the verified native macOS setup, see [local build instructions](scripts/mac/LOCAL_BUILD.md).
+Run `bash scripts/mac/build-local-arm64.sh` after installing Homebrew's `qt@5`.
+
 ### Quick instructions
 The fundamental workflow to complie the Entropy Piano Tuner is the following. For further information regarding your platform have a look in the [developer pages](http://develop.piano-tuner.org).
 
