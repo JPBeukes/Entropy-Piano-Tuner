@@ -47,7 +47,7 @@ RecordingQualityBar::RecordingQualityBar(QWidget *parent) :
 
     setToolTip(tr("Quality of the recording of the selected key. Aim for a similar quality on all keys."));
 
-    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
     updateValue(0);
 }
 
@@ -68,7 +68,7 @@ QFont numberFont(const QFont &base) {
 
 QSize RecordingQualityBar::minimumSizeHint() const {
     const QFontMetrics fm(numberFont(font()));
-    return QSize(fm.horizontalAdvance("100") + 22 + 14 + 70, fm.height());
+    return QSize(fm.horizontalAdvance("100") + 22 + 14 + 18, fm.height());
 }
 
 QSize RecordingQualityBar::sizeHint() const {
@@ -170,21 +170,25 @@ void RecordingQualityBar::paintEvent(QPaintEvent *) {
     x += QFontMetrics(unit).horizontalAdvance("%") + 14;
 
     // thin steps, growing stronger towards the right
-    // 30 steps where there is room, fewer in a narrow card
+    // A vertical bar of steps beside the number, filled from the bottom and
+    // growing stronger towards the top. It is as high as the widget.
+    const int segments = 8;
     const qreal gap = 2;
-    const qreal available = width() - x;
-    const int segments = qBound(6, static_cast<int>((available + gap) / (2.5 + gap)), 30);
-    const qreal segmentWidth = (available - gap * (segments - 1)) / segments;
-    if (segmentWidth < 1) {return;}
+    const qreal barWidth = 16;
+    const qreal barTop = 1;
+    const qreal barBottom = height() - 1;
+    const qreal segmentHeight = (barBottom - barTop - gap * (segments - 1)) / segments;
+    if (segmentHeight < 1) {return;}
     const int lit = qRound(segments * v);
     painter.setPen(Qt::NoPen);
-    for (int i = 0; i < segments; ++i) {
+    for (int i = 0; i < segments; ++i) {       // i = 0 is the lowest step
         QColor color = Theme::raised();
         if (i < lit) {
             color = Theme::good();
-            color.setAlphaF(qMin(1.0, 0.3 + 0.7 * i / (segments * 0.8)));
+            color.setAlphaF(qMin(1.0, 0.35 + 0.65 * i / (segments * 0.8)));
         }
         painter.setBrush(color);
-        painter.drawRoundedRect(QRectF(x + i * (segmentWidth + gap), centre - barHeight / 2.0, segmentWidth, barHeight), 2, 2);
+        const qreal y = barBottom - (i + 1) * segmentHeight - i * gap;
+        painter.drawRoundedRect(QRectF(x, y, barWidth, segmentHeight), 1.5, 1.5);
     }
 }
