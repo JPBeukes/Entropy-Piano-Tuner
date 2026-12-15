@@ -272,7 +272,7 @@ private:
     /// \brief Set the height and colour of the quality bar of a key.
     void updateQualityBar(int8_t key0);
 
-    /// \brief State of a key for its marker: 0 nothing yet, 1 recorded (blue), 2 done (green), 3 measured but off (amber).
+    /// \brief State of a key for its marker: 0 nothing yet, 1 recorded (blue), 2 done (green), 3 measured but off (amber), 4 locked.
     int markerState(int8_t key0) const;
 
     ///////////////////////////////////////////////////////////////////////////////
@@ -346,6 +346,14 @@ public slots:
     ///////////////////////////////////////////////////////////////////////////////
     void deselectKey(bool notifyListeners = true);
 
+    ///////////////////////////////////////////////////////////////////////////////
+    /// \brief Show that a recording of a key was just captured or replaced.
+    /// \param key : Index of the key
+    ///
+    /// Rings spread from the dot of the key for a few seconds.
+    ///////////////////////////////////////////////////////////////////////////////
+    void showCapture(int key);
+
     /// \brief Rebuild the keyboard in the current colours of the theme.
     void applyTheme();
 
@@ -379,6 +387,15 @@ private:
 
     /// List of all marker items.
     std::vector<QGraphicsPixmapItem *> mMarkerPixmapItems;
+
+    /// Rings that are spreading from the dots of keys just captured
+    QList<QGraphicsEllipseItem*> mCaptureRings;
+
+    /// \brief Remove all capture rings at once (before the scene is rebuilt).
+    void clearCaptureRings();
+
+    /// \brief The brush of the selected key: plain for focus, striped when locked.
+    QBrush selectionBrush(bool locked) const;
 
     /// Filled part of the bar above each key that shows its recording quality
     std::vector<QGraphicsRectItem *> mQualityItems;

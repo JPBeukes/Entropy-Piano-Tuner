@@ -68,7 +68,7 @@ QFont numberFont(const QFont &base) {
 
 QSize RecordingQualityBar::minimumSizeHint() const {
     const QFontMetrics fm(numberFont(font()));
-    return QSize(16 + 12 + fm.horizontalAdvance("100") + 22, fm.height());
+    return QSize(26 + 7 + fm.horizontalAdvance("100") + 22, fm.height());
 }
 
 QSize RecordingQualityBar::sizeHint() const {
@@ -149,16 +149,15 @@ void RecordingQualityBar::paintEvent(QPaintEvent *) {
     const qreal centre = height() / 2.0;
     const qreal barHeight = bfm.capHeight();        // the bar is as high as the digits
     const QString number = measured ? QString::number(qRound(v * 100)) : QString("-");
-    // The number stands in a box wide enough for "100", so the bar beside it
-    // keeps its place and its width whatever the number is.
-    const int boxWidth = bfm.horizontalAdvance("100");
+    // The bar stands on the left and the number follows it closely. The
+    // widget is wide enough for "100 %", so nothing moves when the number changes.
     const int numberWidth = bfm.horizontalAdvance(number);
     const qreal baseline = centre + barHeight / 2.0;
     painter.setFont(big);
     painter.setPen(measured ? Theme::text() : Theme::textMuted());
-    const qreal barWidth = 16;
-    const qreal numberLeft = barWidth + 12;     // the bar stands on the left of the number
-    painter.drawText(QPointF(numberLeft + boxWidth - numberWidth, baseline), number);
+    const qreal barWidth = 26;
+    const qreal numberLeft = barWidth + 7;      // the bar stands on the left of the number
+    painter.drawText(QPointF(numberLeft, baseline), number);
 
     QFont unit(font());
     unit.setPixelSize(17);
@@ -166,7 +165,7 @@ void RecordingQualityBar::paintEvent(QPaintEvent *) {
     if (measured) {
         painter.setFont(unit);
         painter.setPen(Theme::textMuted());
-        painter.drawText(QPointF(numberLeft + boxWidth + 2, baseline), "%");
+        painter.drawText(QPointF(numberLeft + numberWidth + 2, baseline), "%");
     }
     const qreal x = 0;
 

@@ -136,6 +136,16 @@ void UiSnapshot::nextStep() {
         qWarning() << "UiSnapshot: nothing to hover named" << name;
         return;
     }
+    if (step.startsWith("capture:")) {
+        // "capture:40" shows the cue of a captured recording on key 40
+        for (QWidget *widget : mMainWindow->findChildren<QWidget*>()) {
+            if (widget->inherits("KeyboardGraphicsView")) {
+                QMetaObject::invokeMethod(widget, "showCapture", Q_ARG(int, step.mid(8).toInt()));
+            }
+        }
+        mStepTimer.start(500);      // take the picture while the rings are spreading
+        return;
+    }
     if (step.startsWith("wait:")) {
         // "wait:20" lets the program work for 20 seconds before the next step
         mStepTimer.start(step.mid(5).toInt() * 1000);
