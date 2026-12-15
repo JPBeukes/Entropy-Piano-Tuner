@@ -282,6 +282,11 @@ private:
     /// The microphone was muted by a playback and is to be unmuted after it
     bool mMicMutedForPlayback = false;
     int mPlaybackCount = 0;
+    int mPlayingKey = -1;           ///< key that sounds right now, or -1
+    int mLastSelectedKey = -1;      ///< to tell a new key from a lock of the same key
+
+    /// \brief Play the recording of a key (rebuilt from its spectrum), muting the microphone meanwhile.
+    void playKey(int key, bool explain);
     HeaderBar *mHeaderBar = nullptr;
 
     /// Pages below the head of the window: the tuner and the tutorial
@@ -447,12 +452,13 @@ public slots:
     void onMicMuted(bool muted);
 
     ///////////////////////////////////////////////////////////////////////////////
-    /// \brief Slot to play the recording of the selected key.
+    /// \brief Slot to turn the play mode on or off.
     ///
-    /// The sound is rebuilt by the synthesizer from the stored spectrum. The
-    /// microphone is muted meanwhile.
+    /// While on, every key that is selected is played from its recording,
+    /// rebuilt by the synthesizer from the stored spectrum. The microphone is
+    /// muted meanwhile.
     ///////////////////////////////////////////////////////////////////////////////
-    void onPlaySelectedKey();
+    void onPlayModeToggled(bool on);
 
     ///////////////////////////////////////////////////////////////////////////////
     /// \brief Slot to switch to recording mode.

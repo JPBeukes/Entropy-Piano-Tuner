@@ -231,6 +231,7 @@ void install() {
         "                         border-radius: 6px; padding: 0px 10px; min-height: 30px; color: %text; }"
         "QToolButton#cardButton:hover, QPushButton#cardButton:hover { border-color: %muted; }"
         "QToolButton#cardButton:checked { background: %badtint; border-color: %bad; color: %bad; font-weight: 600; }"
+        "QToolButton#cardButton[tone=\"good\"]:checked { background: %goodtint; border-color: %good; color: %good; }"
 
         // the guide is the top of the page that belongs to the selected tab
         "QFrame#guideBar { background: %surface; border: 1px solid %border; border-top: none;"
@@ -248,6 +249,8 @@ void install() {
         .replace("%disabled", textDisabled().name())
         .replace("%oncolor", onColor().name())
         .replace("%accent", accent().name())
+        .replace("%goodtint", tint(good(), 16).name(QColor::HexArgb))
+        .replace("%good", good().name())
         .replace("%badtint", tint(bad(), 16).name(QColor::HexArgb))
         .replace("%bad", bad().name())
         .replace("%grid", grid().name());
@@ -487,6 +490,21 @@ void drawIcon(QPainter &p, Icon id, const QColor &color, bool crossedOut) {
         p.drawPolygon(triangle);
         break;
     }
+    case ICON_PLAY_LIVE: {      // smaller triangle with two sound waves
+        QPolygonF triangle;
+        triangle << QPointF(3.5, 5) << QPointF(11.5, 10) << QPointF(3.5, 15);
+        p.setBrush(color);
+        p.drawPolygon(triangle);
+        p.setBrush(Qt::NoBrush);
+        for (qreal r : {3.4, 6.4}) {
+            QPainterPath wave;
+            const QRectF box(11 - r, 10 - r, 2 * r, 2 * r);
+            wave.arcMoveTo(box, -48);
+            wave.arcTo(box, -48, 96);
+            p.drawPath(wave);
+        }
+        break;
+    }
     case ICON_STOP:
         p.setBrush(color);
         p.drawRoundedRect(QRectF(5, 5, 10, 10), 1.5, 1.5);
@@ -526,7 +544,12 @@ QIcon icon(Icon id) {
     // checked: used by the mute buttons, which turn red
     // and by the pause button, which takes the accent colour
     const bool mutes = (id == ICON_MICROPHONE || id == ICON_SPEAKER);
-    result.addPixmap(iconPixmap(id, mutes ? bad() : text(), mutes), QIcon::Normal, QIcon::On);
+    if (id == ICON_PLAY) {
+        // play mode on: sound waves, in the colour of the checked button
+        result.addPixmap(iconPixmap(ICON_PLAY_LIVE, good(), false), QIcon::Normal, QIcon::On);
+    } else {
+        result.addPixmap(iconPixmap(id, mutes ? bad() : text(), mutes), QIcon::Normal, QIcon::On);
+    }
     return result;
 }
 

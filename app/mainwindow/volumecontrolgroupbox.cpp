@@ -102,7 +102,10 @@ VolumeControlGroupBox::VolumeControlGroupBox(QWidget *parent) :
 }
 
 void VolumeControlGroupBox::addAudioButton(QAction *action) {
-    mLeftButtonLayout->addWidget(createCardButton(action));
+    QToolButton *button = createCardButton(action);
+    // "tone" picks the colour of the checked button in the style sheet
+    if (action->property("tone").isValid()) {button->setProperty("tone", action->property("tone"));}
+    mLeftButtonLayout->addWidget(button);
 }
 
 void VolumeControlGroupBox::updateLevels(double stopLevel, double onLevel) {

@@ -98,7 +98,7 @@ KeyboardGraphicsView::KeyboardGraphicsView(QWidget *parent)
     setToolTip(tr("Click a key to select it. Click the selected key again to lock it, so that only this key is recorded.\n"
                   "Bars: recording quality of each key (red poor, amber fair, green good). Aim for a similar quality on all keys.\n"
                   "Dots: green when the key is recorded, with rings when a recording was just captured. In the Tune step blue is not measured yet, amber is measured but off, green is in tune.\n"
-                  "A locked key is striped and shows a padlock."));
+                  "A locked key is outlined in red and shows a pulsing R: only this key is recorded."));
 
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
@@ -288,6 +288,7 @@ void KeyboardGraphicsView::resetKey(int8_t key0) {
         // white
         mKeysGraphicsItems[key0]->setBrush(QBrush(Theme::keyWhite()));
     }
+    showLockOutline(key0, false);
 
     updateColorMarker(key0);
 }
@@ -318,7 +319,9 @@ void KeyboardGraphicsView::setKeyColor(int8_t key) {
     } else if (mSelectedKey == key) {
         Q_UNUSED(selectedKeyColor);
         mKeysGraphicsItems[mSelectedKey]->setBrush(selectionBrush(mSelectedKeyState == STATE_FORCED));
+        showLockOutline(key, mSelectedKeyState == STATE_FORCED);
     } else {
+        showLockOutline(key, false);
         if (mKeyboard->getKeyColor(key) == KC_BLACK) {
             // black
             mKeysGraphicsItems[key]->setBrush(QBrush(Theme::keyBlack()));
@@ -405,7 +408,13 @@ void KeyboardGraphicsView::updateColorMarker(int8_t key0) {
         return;  // an error occurred
     }
 
-    mMarkerPixmapItems[key0]->setPixmap(getPixmapForKeyRecordingState(markerState(key0)));
+    const int state = markerState(key0);
+    mMarkerPixmapItems[key0]->setPixmap(getPixmapForKeyRecordingState(state));
+    if (state == 4) {
+        startLockPulse();
+    } else {
+        mMarkerPixmapItems[key0]->setOpacity(1);
+    }
     updateQualityBar(key0);
 }
 
@@ -429,7 +438,7 @@ void KeyboardGraphicsView::updateQualityBar(int8_t key0) {
 int KeyboardGraphicsView::markerState(int8_t key0) const {
     const Key &key = mKeyboard->at(key0);
 
-    // a locked key shows a padlock in place of its dot
+    // a locked key shows a red R in place of its dot
     if (key0 == mSelectedKey && mSelectedKeyState == STATE_FORCED) {
         return 4;
     }
@@ -454,7 +463,7 @@ int KeyboardGraphicsView::markerState(int8_t key0) const {
 QPixmap KeyboardGraphicsView::getPixmapForKeyRecordingState(int state) {
     // Markers are drawn once in a 64 x 64 box (the size the scene scales from):
     // faint for nothing yet, blue for recorded, green for done, amber for
-    // measured but off, a padlock for the locked key (see markerState).
+    // measured but off, a red R for the locked key (see markerState).
     static QPixmap pixmaps[5];
     static int generation = -1;
     if (generation != Theme::generation()) {
@@ -469,13 +478,15 @@ QPixmap KeyboardGraphicsView::getPixmapForKeyRecordingState(int state) {
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(Qt::NoPen);
         if (state == 4) {
-            // padlock: body with a shackle
-            painter.setBrush(Qt::NoBrush);
-            painter.setPen(QPen(Theme::accent(), 8, Qt::SolidLine, Qt::FlatCap));
-            painter.drawArc(QRectF(19, 5, 26, 34), 0, 180 * 16);
-            painter.setPen(Qt::NoPen);
-            painter.setBrush(Theme::accent());
-            painter.drawRoundedRect(QRectF(9, 24, 46, 36), 7, 7);
+            // R for record: only this key is recorded
+            painter.setBrush(Theme::bad());
+            painter.drawEllipse(QRectF(3, 3, 58, 58));
+            QFont font;
+            font.setPixelSize(40);
+            font.setWeight(QFont::Black);
+            painter.setFont(font);
+            painter.setPen(Qt::white);
+            painter.drawText(QRectF(3, 5, 58, 58), Qt::AlignCenter, "R");
         } else {
             const QColor colors[4] = {Theme::raised(), Theme::info(), Theme::good(), Theme::warn()};
             painter.setBrush(colors[qBound(0, state, 3)]);
@@ -504,17 +515,28 @@ QBrush KeyboardGraphicsView::selectionBrush(bool locked) const {
     if (!locked) {
         return QBrush(Theme::accent());
     }
-    // A locked key is striped, so it can not be mistaken for a key that is
-    // only selected.
-    QPixmap stripes(8, 8);
-    stripes.fill(Theme::accent());
-    QPainter painter(&stripes);
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(QPen(Theme::isDark() ? Theme::keyBlack() : Theme::text(), 2.2));
-    painter.drawLine(QPointF(-2, 6), QPointF(6, -2));
-    painter.drawLine(QPointF(2, 10), QPointF(10, 2));
-    painter.end();
-    return QBrush(stripes);
+    // A locked key takes a soft red, with a red line along its edge (see
+    // showLockOutline), so it can not be mistaken for a key that is only
+    // selected.
+    return QBrush(lockFill(mSelectedKey >= 0 && mKeyboard && mKeyboard->getKeyColor(mSelectedKey) == KC_BLACK));
+}
+
+QColor KeyboardGraphicsView::lockFill(bool blackKey) const {
+    const QColor base = blackKey ? Theme::keyBlack() : Theme::keyWhite();
+    const QColor red = Theme::bad();
+    const qreal t = blackKey ? 0.55 : (Theme::isDark() ? 0.32 : 0.22);
+    return QColor::fromRgbF(base.redF() + (red.redF() - base.redF()) * t,
+                            base.greenF() + (red.greenF() - base.greenF()) * t,
+                            base.blueF() + (red.blueF() - base.blueF()) * t);
+}
+
+void KeyboardGraphicsView::showLockOutline(int8_t key0, bool locked) {
+    if (key0 < 0 || key0 >= static_cast<int>(mKeysGraphicsItems.size())) {return;}
+    GraphicsKeyItem *item = dynamic_cast<GraphicsKeyItem*>(mKeysGraphicsItems[key0]);
+    if (!item) {return;}
+    item->setOutline(locked ? Theme::bad() : QColor());
+    // a white key comes above its white neighbours, so that the line is whole
+    if (mKeyboard->getKeyColor(key0) == KC_WHITE) {item->setZValue(locked ? 0.5 : 0);}
 }
 
 QRectF KeyboardGraphicsView::keyShape(int8_t key0) {
@@ -729,6 +751,28 @@ void KeyboardGraphicsView::showCapture(int key) {
         }
     });
     animation->start(QAbstractAnimation::DeleteWhenStopped);
+}
+
+void KeyboardGraphicsView::startLockPulse() {
+    // The R of the locked key breathes slowly, like the light of a recorder.
+    if (!mLockPulse) {
+        mLockPulse = new QVariantAnimation(this);
+        mLockPulse->setStartValue(0.0);
+        mLockPulse->setEndValue(1.0);
+        mLockPulse->setDuration(1800);
+        mLockPulse->setLoopCount(-1);
+        connect(mLockPulse, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
+            const bool locked = mSelectedKey >= 0 && mSelectedKeyState == STATE_FORCED
+                    && mSelectedKey < static_cast<int>(mMarkerPixmapItems.size());
+            if (!locked) {
+                mLockPulse->stop();
+                return;
+            }
+            const qreal t = value.toReal();
+            mMarkerPixmapItems[mSelectedKey]->setOpacity(0.775 + 0.225 * std::cos(2 * M_PI * t));
+        });
+    }
+    if (mLockPulse->state() != QAbstractAnimation::Running) {mLockPulse->start();}
 }
 
 void KeyboardGraphicsView::clearCaptureRings() {

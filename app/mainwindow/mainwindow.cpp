@@ -416,10 +416,14 @@ void MainWindow::createActionsAndMenus() {
     add(menuKey, tr("Lock or unlock the selected key"), keys(QKeySequence(Qt::Key_Return), QKeySequence(Qt::Key_Enter)),
         this, SLOT(onConfirm()),
         tr("Lock the selected key so that only this key is recorded. In step 2 the Return key starts the calculation."));
-    mActionPlayKey = add(menuKey, tr("Play the recording of the selected key"), keys(QKeySequence(Qt::Key_P)),
-                         this, SLOT(onPlaySelectedKey()),
-                         tr("Hear the recording of the selected key. The sound is rebuilt from the stored spectrum."));
-    mActionPlayKey->setIconText(tr("Play key"));
+    mActionPlayKey = add(menuKey, tr("Play keys as they are selected"), keys(QKeySequence(Qt::Key_P)),
+                         nullptr, nullptr,
+                         tr("While on, every key you click or reach with the arrow keys is played from its recording. "
+                            "The sound is rebuilt from the stored spectrum."));
+    mActionPlayKey->setCheckable(true);
+    mActionPlayKey->setProperty("tone", "good");
+    connect(mActionPlayKey, SIGNAL(toggled(bool)), this, SLOT(onPlayModeToggled(bool)));
+    mActionPlayKey->setIconText(tr("Play keys"));
     Theme::setIcon(mActionPlayKey, Theme::ICON_PLAY);
     mActionPlayKey->setIconVisibleInMenu(false);
     mVolumeControlGroup->addAudioButton(mActionPlayKey);
@@ -809,6 +813,13 @@ void MainWindow::handleMessage(MessagePtr m) {
         updateNoteName(mksc->getKeyNumber());
         updateFrequency(mksc->getKey());
         updateGuide();
+        // in play mode a newly selected key is played at once (locking or
+        // unlocking the same key is not a new key)
+        const int selected = mksc->getKeyNumber();
+        if (mActionPlayKey && mActionPlayKey->isChecked() && selected >= 0 && selected != mLastSelectedKey) {
+            playKey(selected, false);
+        }
+        mLastSelectedKey = selected;
         break;}
     case Message::MSG_RECORDER_ENERGY_CHANGED: {
         auto mrec(std::static_pointer_cast<MessageRecorderEnergyChanged>(m));
@@ -1442,17 +1453,37 @@ void MainWindow::onToggleCalculation() {
 //                  Play the recording of the selected key
 //-----------------------------------------------------------------------------
 
-void MainWindow::onPlaySelectedKey() {
+void MainWindow::onPlayModeToggled(bool on) {
+    if (on) {
+        statusBar()->showMessage(tr("Play mode on: every key you select is played. Press P again to stop."), 4000);
+        playKey(mKeyboardGraphicsView->getSelectedKeyIndex(), false);
+        return;
+    }
+    // stop at once and listen again
+    ++mPlaybackCount;
+    if (mPlayingKey >= 0 && mCore && mCore->getSoundGenerator()) {
+        mCore->getSoundGenerator()->getSynthesizer().releaseSound(mPlayingKey);
+    }
+    mPlayingKey = -1;
+    if (mMicMutedForPlayback) {
+        mMicMutedForPlayback = false;
+        mVolumeControlGroup->muteMicroAction()->setChecked(false);
+    }
+    statusBar()->showMessage(tr("Play mode off"), 2000);
+}
+
+void MainWindow::playKey(int key, bool explain) {
     if (!mCore || !mCore->getSoundGenerator()) {return;}
 
-    const int key = mKeyboardGraphicsView->getSelectedKeyIndex();
     if (key < 0) {
-        statusBar()->showMessage(tr("Select a key first, then press P to hear its recording."), 5000);
+        if (explain) {statusBar()->showMessage(tr("Select a key to hear its recording."), 5000);}
         return;
     }
     Piano &piano = mCore->getPianoManager()->getPiano();
+    if (key >= piano.getKeyboard().getNumberOfKeys()) {return;}
     if (!piano.getKey(key).isRecorded() || piano.getKey(key).getRecordedFrequency() <= 0) {
-        statusBar()->showMessage(tr("This key is not recorded yet, there is nothing to play."), 5000);
+        statusBar()->showMessage(tr("%1 is not recorded yet, there is nothing to play.")
+                                 .arg(QString::fromStdString(piano.getKeyboard().getNoteName(key))), 3000);
         return;
     }
 
@@ -1460,10 +1491,14 @@ void MainWindow::onPlaySelectedKey() {
     // synthesizer rebuilds the sound from the spectrum, as it does for a MIDI
     // keyboard, here in the pitch that was recorded.
     Synthesizer &synthesizer = mCore->getSoundGenerator()->getSynthesizer();
+    if (mPlayingKey >= 0 && mPlayingKey != key) {
+        synthesizer.releaseSound(mPlayingKey);      // one note at a time while moving along the keys
+    }
     const int keyOfA4 = piano.getKeyboard().getKeyNumberOfA4();
     const double decay = (key <= 12 ? 1.0 / 6 : 1.0 / 210 * std::pow(key, 1.43));    // as a piano string fades
     const double release = (key - keyOfA4 >= 22 ? decay : 30);
     synthesizer.playSound(key, 1, 0.1, Envelope(40, decay, 0, release, true));
+    mPlayingKey = key;
 
     // The microphone must not record the playback as a new keystroke.
     QAction *mute = mVolumeControlGroup->muteMicroAction();
@@ -1471,8 +1506,8 @@ void MainWindow::onPlaySelectedKey() {
         mute->setChecked(true);
         mMicMutedForPlayback = true;
     }
-    statusBar()->showMessage(tr("Playing the recording of %1 (rebuilt from its spectrum)")
-                             .arg(QString::fromStdString(piano.getKeyboard().getNoteName(key))), 3000);
+    statusBar()->showMessage(tr("Playing %1 (rebuilt from its spectrum)")
+                             .arg(QString::fromStdString(piano.getKeyboard().getNoteName(key))), 2000);
 
     ++mPlaybackCount;
     const int playback = mPlaybackCount;
@@ -1480,8 +1515,10 @@ void MainWindow::onPlaySelectedKey() {
         if (mCore && mCore->getSoundGenerator()) {
             mCore->getSoundGenerator()->getSynthesizer().releaseSound(key);
         }
+        if (playback != mPlaybackCount) {return;}   // a later playback took over
+        mPlayingKey = -1;
         // listen again once the last playback has faded
-        if (playback == mPlaybackCount && mMicMutedForPlayback) {
+        if (mMicMutedForPlayback) {
             mMicMutedForPlayback = false;
             QTimer::singleShot(600, this, [this, playback]() {
                 if (playback == mPlaybackCount) {mVolumeControlGroup->muteMicroAction()->setChecked(false);}

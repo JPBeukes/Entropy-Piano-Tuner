@@ -47,11 +47,15 @@ public:
     virtual void paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *widget = 0) override;
     void setFont(const QFont &font) {mFont = font;}
 
+    /// \brief Draw a line just inside the edge of the key (an invalid colour for none).
+    void setOutline(const QColor &color) {if (color != mOutline) {mOutline = color; update();}}
+
 private:
     const KeyColor mKeyColor;
     const QString mText;
     const QColor  mTextColor;
     QFont mFont;
+    QColor mOutline;
 };
 
 #endif // GRAPHICSKEYITEM_H

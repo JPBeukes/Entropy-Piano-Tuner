@@ -31,6 +31,7 @@
 #include "core/messages/messagelistener.h"
 
 class AutoScaledToKeyboardGraphicsView;
+class QVariantAnimation;
 
 ///////////////////////////////////////////////////////////////////////////////
 /// \brief Viewer for the keyboard.
@@ -272,7 +273,7 @@ private:
     /// \brief Set the height and colour of the quality bar of a key.
     void updateQualityBar(int8_t key0);
 
-    /// \brief State of a key for its marker: 0 nothing yet, 1 recorded (blue), 2 done (green), 3 measured but off (amber), 4 locked.
+    /// \brief State of a key for its marker: 0 nothing yet, 1 recorded (blue), 2 done (green), 3 measured but off (amber), 4 locked (red R).
     int markerState(int8_t key0) const;
 
     ///////////////////////////////////////////////////////////////////////////////
@@ -394,8 +395,20 @@ private:
     /// \brief Remove all capture rings at once (before the scene is rebuilt).
     void clearCaptureRings();
 
-    /// \brief The brush of the selected key: plain for focus, striped when locked.
+    /// \brief The brush of the selected key: brass for focus, a soft red when locked.
     QBrush selectionBrush(bool locked) const;
+
+    /// \brief The soft red of a locked white or black key.
+    QColor lockFill(bool blackKey) const;
+
+    /// \brief Show or hide the red line along the edge of a locked key.
+    void showLockOutline(int8_t key0, bool locked);
+
+    /// \brief Let the R of the locked key pulse (it stops by itself once unlocked).
+    void startLockPulse();
+
+    /// Animation of the R of the locked key
+    QVariantAnimation *mLockPulse = nullptr;
 
     /// Filled part of the bar above each key that shows its recording quality
     std::vector<QGraphicsRectItem *> mQualityItems;
