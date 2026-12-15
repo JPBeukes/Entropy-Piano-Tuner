@@ -78,6 +78,10 @@ VolumeControlGroupBox::VolumeControlGroupBox(QWidget *parent) :
     buttonLayout->setSpacing(6);
     mainLayout->addLayout(buttonLayout);
     buttonLayout->addWidget(createCardButton(mRecalibrateAction));
+    mLeftButtonLayout = new QHBoxLayout;
+    mLeftButtonLayout->setMargin(0);
+    mLeftButtonLayout->setSpacing(6);
+    buttonLayout->addLayout(mLeftButtonLayout);
     buttonLayout->addStretch();
     buttonLayout->addWidget(createCardButton(mMuteMicroAction));
 
@@ -95,6 +99,10 @@ VolumeControlGroupBox::VolumeControlGroupBox(QWidget *parent) :
     updateLevels(0.1, 0.5);
 
     this->setWhatsThis(tr("This widgets provides settings and information about the input level of the input device."));
+}
+
+void VolumeControlGroupBox::addAudioButton(QAction *action) {
+    mLeftButtonLayout->addWidget(createCardButton(action));
 }
 
 void VolumeControlGroupBox::updateLevels(double stopLevel, double onLevel) {

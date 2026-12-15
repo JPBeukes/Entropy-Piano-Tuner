@@ -277,6 +277,11 @@ private:
     QAction *mActionTutorial = nullptr;
     QAction *mActionShare = nullptr;
     QAction *mActionTheme = nullptr;
+    QAction *mActionPlayKey = nullptr;
+
+    /// The microphone was muted by a playback and is to be unmuted after it
+    bool mMicMutedForPlayback = false;
+    int mPlaybackCount = 0;
     HeaderBar *mHeaderBar = nullptr;
 
     /// Pages below the head of the window: the tuner and the tutorial
@@ -440,6 +445,14 @@ public slots:
     ///
     ///////////////////////////////////////////////////////////////////////////////
     void onMicMuted(bool muted);
+
+    ///////////////////////////////////////////////////////////////////////////////
+    /// \brief Slot to play the recording of the selected key.
+    ///
+    /// The sound is rebuilt by the synthesizer from the stored spectrum. The
+    /// microphone is muted meanwhile.
+    ///////////////////////////////////////////////////////////////////////////////
+    void onPlaySelectedKey();
 
     ///////////////////////////////////////////////////////////////////////////////
     /// \brief Slot to switch to recording mode.

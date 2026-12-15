@@ -21,6 +21,7 @@
 #define VOLUMECONTROLGROUPBOX_H
 
 #include <QAction>
+#include <QHBoxLayout>
 
 #include "prerequisites.h"
 
@@ -41,6 +42,9 @@ public:
     VolumeControlGroupBox(QWidget *parent);
 
     QAction *recalibrateAction() const {return mRecalibrateAction;}
+
+    /// \brief Add a button for a further audio action, beside Recalibrate.
+    void addAudioButton(QAction *action);
     QAction *muteMicroAction() const {return mMuteMicroAction;}
     QAction *muteSpeakerAction() const {return mMuteSpeakerAction;}     ///< May be nullptr on tiny displays
 
@@ -49,6 +53,7 @@ private:
     QAction *mRecalibrateAction = nullptr;
     QAction *mMuteMicroAction = nullptr;
     QAction *mMuteSpeakerAction = nullptr;
+    QHBoxLayout *mLeftButtonLayout = nullptr;
 
 signals:
     void refreshInputLevels();

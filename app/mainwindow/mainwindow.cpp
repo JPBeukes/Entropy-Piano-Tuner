@@ -29,6 +29,9 @@
 #include "../core/messages/messagecaluclationprogress.h"
 #include "../core/messages/messagenewfftcalculated.h"
 #include "../core/messages/messagesignalanalysis.h"
+#include "../core/audio/player/soundgenerator.h"
+#include "../core/audio/player/synthesizer.h"
+#include <QTimer>
 #include "../core/system/version.h"
 #include "../core/system/serverinfo.h"
 #include <QDebug>
@@ -413,6 +416,13 @@ void MainWindow::createActionsAndMenus() {
     add(menuKey, tr("Lock or unlock the selected key"), keys(QKeySequence(Qt::Key_Return), QKeySequence(Qt::Key_Enter)),
         this, SLOT(onConfirm()),
         tr("Lock the selected key so that only this key is recorded. In step 2 the Return key starts the calculation."));
+    mActionPlayKey = add(menuKey, tr("Play the recording of the selected key"), keys(QKeySequence(Qt::Key_P)),
+                         this, SLOT(onPlaySelectedKey()),
+                         tr("Hear the recording of the selected key. The sound is rebuilt from the stored spectrum."));
+    mActionPlayKey->setIconText(tr("Play key"));
+    Theme::setIcon(mActionPlayKey, Theme::ICON_PLAY);
+    mActionPlayKey->setIconVisibleInMenu(false);
+    mVolumeControlGroup->addAudioButton(mActionPlayKey);
     add(menuKey, tr("Deselect"), keys(QKeySequence(Qt::Key_Escape)), this, SLOT(onEscape()),
         tr("Deselect the key, or leave the tutorial"));
 
@@ -1426,4 +1436,56 @@ void MainWindow::onToggleCalculation() {
     if (mCurrentMode == MODE_CALCULATION && mCalculationProgressGroup) {
         mCalculationProgressGroup->startCancelPressed();
     }
+}
+
+//-----------------------------------------------------------------------------
+//                  Play the recording of the selected key
+//-----------------------------------------------------------------------------
+
+void MainWindow::onPlaySelectedKey() {
+    if (!mCore || !mCore->getSoundGenerator()) {return;}
+
+    const int key = mKeyboardGraphicsView->getSelectedKeyIndex();
+    if (key < 0) {
+        statusBar()->showMessage(tr("Select a key first, then press P to hear its recording."), 5000);
+        return;
+    }
+    Piano &piano = mCore->getPianoManager()->getPiano();
+    if (!piano.getKey(key).isRecorded() || piano.getKey(key).getRecordedFrequency() <= 0) {
+        statusBar()->showMessage(tr("This key is not recorded yet, there is nothing to play."), 5000);
+        return;
+    }
+
+    // The tuner keeps the spectrum of a recording, not its sound. The
+    // synthesizer rebuilds the sound from the spectrum, as it does for a MIDI
+    // keyboard, here in the pitch that was recorded.
+    Synthesizer &synthesizer = mCore->getSoundGenerator()->getSynthesizer();
+    const int keyOfA4 = piano.getKeyboard().getKeyNumberOfA4();
+    const double decay = (key <= 12 ? 1.0 / 6 : 1.0 / 210 * std::pow(key, 1.43));    // as a piano string fades
+    const double release = (key - keyOfA4 >= 22 ? decay : 30);
+    synthesizer.playSound(key, 1, 0.1, Envelope(40, decay, 0, release, true));
+
+    // The microphone must not record the playback as a new keystroke.
+    QAction *mute = mVolumeControlGroup->muteMicroAction();
+    if (!mute->isChecked()) {
+        mute->setChecked(true);
+        mMicMutedForPlayback = true;
+    }
+    statusBar()->showMessage(tr("Playing the recording of %1 (rebuilt from its spectrum)")
+                             .arg(QString::fromStdString(piano.getKeyboard().getNoteName(key))), 3000);
+
+    ++mPlaybackCount;
+    const int playback = mPlaybackCount;
+    QTimer::singleShot(2500, this, [this, key, playback]() {
+        if (mCore && mCore->getSoundGenerator()) {
+            mCore->getSoundGenerator()->getSynthesizer().releaseSound(key);
+        }
+        // listen again once the last playback has faded
+        if (playback == mPlaybackCount && mMicMutedForPlayback) {
+            mMicMutedForPlayback = false;
+            QTimer::singleShot(600, this, [this, playback]() {
+                if (playback == mPlaybackCount) {mVolumeControlGroup->muteMicroAction()->setChecked(false);}
+            });
+        }
+    });
 }
