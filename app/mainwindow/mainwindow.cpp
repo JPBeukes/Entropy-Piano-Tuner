@@ -139,18 +139,18 @@ MainWindow::MainWindow(QWidget *parent) :
     // new DisplaySizeDefines(DS_XSMALL);
 
     mVolumeControlGroup = new VolumeControlGroupBox(this);
-    ui->controlLayout->addWidget(mVolumeControlGroup, 27);
+    ui->controlLayout->addWidget(mVolumeControlGroup, 3);
     QObject::connect(this, SIGNAL(modeChanged(OperationMode)), mVolumeControlGroup, SLOT(onModeChanged(OperationMode)));
     QObject::connect(mVolumeControlGroup, SIGNAL(refreshInputLevels()), this, SLOT(onResetNoiseLevel()));
     QObject::connect(mVolumeControlGroup, SIGNAL(muteMicroToggled(bool)), this, SLOT(onToggleMicroMute(bool)));
     QObject::connect(mVolumeControlGroup, SIGNAL(muteSpeakerToggled(bool)), this, SLOT(onToggleSpeakerMute(bool)));
 
     mSignalAnalyzerGroup = new SignalAnalyzerGroupBox(this);
-    ui->controlLayout->addWidget(mSignalAnalyzerGroup, 20);
+    ui->controlLayout->addWidget(mSignalAnalyzerGroup, 0);      // as wide as its contents
     QObject::connect(this, SIGNAL(modeChanged(OperationMode)), mSignalAnalyzerGroup, SLOT(onModeChanged(OperationMode)));
 
     mTuningIndicatorGroup = new TuningIndicatorGroupBox(this);
-    ui->controlLayout->addWidget(mTuningIndicatorGroup, 16);
+    ui->controlLayout->addWidget(mTuningIndicatorGroup, 2);
     QObject::connect(this, SIGNAL(modeChanged(OperationMode)), mTuningIndicatorGroup, SLOT(onModeChanged(OperationMode)));
     mTuningIndicatorGroup->setVisible(false);   // only visible while tuning
 

@@ -47,7 +47,7 @@ RecordingQualityBar::RecordingQualityBar(QWidget *parent) :
 
     setToolTip(tr("Quality of the recording of the selected key. Aim for a similar quality on all keys."));
 
-    setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+    setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
     updateValue(0);
 }
 
@@ -68,7 +68,7 @@ QFont numberFont(const QFont &base) {
 
 QSize RecordingQualityBar::minimumSizeHint() const {
     const QFontMetrics fm(numberFont(font()));
-    return QSize(fm.horizontalAdvance("100") + 22 + 14 + 18, fm.height());
+    return QSize(16 + 12 + fm.horizontalAdvance("100") + 22, fm.height());
 }
 
 QSize RecordingQualityBar::sizeHint() const {
@@ -156,25 +156,24 @@ void RecordingQualityBar::paintEvent(QPaintEvent *) {
     const qreal baseline = centre + barHeight / 2.0;
     painter.setFont(big);
     painter.setPen(measured ? Theme::text() : Theme::textMuted());
-    painter.drawText(QPointF(boxWidth - numberWidth, baseline), number);
+    const qreal barWidth = 16;
+    const qreal numberLeft = barWidth + 12;     // the bar stands on the left of the number
+    painter.drawText(QPointF(numberLeft + boxWidth - numberWidth, baseline), number);
 
     QFont unit(font());
     unit.setPixelSize(17);
     unit.setWeight(QFont::DemiBold);
-    qreal x = boxWidth + 2;
     if (measured) {
         painter.setFont(unit);
         painter.setPen(Theme::textMuted());
-        painter.drawText(QPointF(x, baseline), "%");
+        painter.drawText(QPointF(numberLeft + boxWidth + 2, baseline), "%");
     }
-    x += QFontMetrics(unit).horizontalAdvance("%") + 14;
+    const qreal x = 0;
 
-    // thin steps, growing stronger towards the right
     // A vertical bar of steps beside the number, filled from the bottom and
     // growing stronger towards the top. It is as high as the widget.
     const int segments = 8;
     const qreal gap = 2;
-    const qreal barWidth = 16;
     const qreal barTop = 1;
     const qreal barBottom = height() - 1;
     const qreal segmentHeight = (barBottom - barTop - gap * (segments - 1)) / segments;

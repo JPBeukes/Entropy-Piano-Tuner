@@ -30,7 +30,8 @@ SignalAnalyzerGroupBox::SignalAnalyzerGroupBox(QWidget *parent) :
     DisplaySizeDependingGroupBox(parent, new QHBoxLayout, toFlag(MODE_IDLE) | toFlag(MODE_RECORDING) | toFlag(MODE_TUNING))
 {
     setTitle(tr("Selected key"));
-    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    // the card is as wide as its contents, the input level beside it takes the rest
+    setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
 
     QHBoxLayout *mainLayout = qobject_cast<QHBoxLayout*>(mMainWidgetContainer->layout());
     mainLayout->setContentsMargins(22, 14, 22, 10);
@@ -48,12 +49,12 @@ SignalAnalyzerGroupBox::SignalAnalyzerGroupBox(QWidget *parent) :
         QVBoxLayout *column = new QVBoxLayout;
         column->setContentsMargins(paddingLeft, 0, paddingRight, 0);
         column->setSpacing(8);
-        column->addWidget(value, 1, stretch > 0 ? Qt::Alignment() : Qt::AlignCenter);
+        column->addWidget(value, 1, Qt::AlignCenter);
         QFont small(name->font());
         small.setPixelSize(12);
         name->setFont(small);
         name->setObjectName("smallLabel");
-        column->addWidget(name, 0, stretch > 0 ? Qt::AlignLeft : Qt::AlignHCenter);
+        column->addWidget(name, 0, Qt::AlignHCenter);
         mainLayout->addLayout(column, stretch);
     };
 
@@ -81,7 +82,7 @@ SignalAnalyzerGroupBox::SignalAnalyzerGroupBox(QWidget *parent) :
     // quality of the recording of this key
     RecordingQualityBar *qualityBar = new RecordingQualityBar(this);
     QLabel *qualityLabel = new QLabel(tr("Recording quality"));
-    addColumn(qualityBar, qualityLabel, 1, 24, 0);
+    addColumn(qualityBar, qualityLabel, 0, 24, 0);
 
     // set whats this texts
     mKeyLabel->setWhatsThis(tr("This label displays the current selected key."));
