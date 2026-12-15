@@ -56,6 +56,7 @@ public:
     static const qreal PEN_MEDIUM_LINE;                         ///< Medium pen line width
     static const qreal KEY_WIDTH;                               ///< Width of a single key
     static const qreal KEY_HEIGHT;                              ///< Height of a single key
+    static const qreal QUALITY_BAR_HEIGHT;                      ///< Height of the bars showing the recording quality
     static const qreal KEY_SPACING_TO_MARKERS;                  ///< Space between keys and markers
     static const qreal KEY_MARKERS_MARGIN;                      ///< Margin of a single marker
     static const qreal TOTAL_HEIGHT;                            ///< Total height of the view
@@ -268,6 +269,9 @@ private:
     ///////////////////////////////////////////////////////////////////////////////
     QPixmap getPixmapForKeyRecordingState(int state);
 
+    /// \brief Set the height and colour of the quality bar of a key.
+    void updateQualityBar(int8_t key0);
+
     /// \brief State of a key for its marker: 0 nothing yet, 1 recorded (blue), 2 done (green), 3 measured but off (amber).
     int markerState(int8_t key0) const;
 
@@ -375,6 +379,9 @@ private:
 
     /// List of all marker items.
     std::vector<QGraphicsPixmapItem *> mMarkerPixmapItems;
+
+    /// Filled part of the bar above each key that shows its recording quality
+    std::vector<QGraphicsRectItem *> mQualityItems;
 
     /// List of all key items.
     std::vector<QGraphicsRectItem *> mKeysGraphicsItems;

@@ -54,7 +54,10 @@ const qreal KeyboardGraphicsView::PEN_THIN_LINE = 1 * KeyboardGraphicsView::GLOB
 const qreal KeyboardGraphicsView::PEN_MEDIUM_LINE = 2 * KeyboardGraphicsView::GLOBAL_SCALING;
 const qreal KeyboardGraphicsView::KEY_WIDTH = 10 * KeyboardGraphicsView::GLOBAL_SCALING;
 const qreal KeyboardGraphicsView::KEY_HEIGHT = 80 * KeyboardGraphicsView::GLOBAL_SCALING;
-const qreal KeyboardGraphicsView::KEY_SPACING_TO_MARKERS = KeyboardGraphicsView::KEY_WIDTH + 2 * KeyboardGraphicsView::GLOBAL_SCALING;
+const qreal KeyboardGraphicsView::QUALITY_BAR_HEIGHT = 12 * KeyboardGraphicsView::GLOBAL_SCALING;
+// From the top: the quality bars, the markers (as high as a key is wide), then the keys.
+const qreal KeyboardGraphicsView::KEY_SPACING_TO_MARKERS = KeyboardGraphicsView::QUALITY_BAR_HEIGHT + 3 * KeyboardGraphicsView::GLOBAL_SCALING
+                                                         + KeyboardGraphicsView::KEY_WIDTH + 2 * KeyboardGraphicsView::GLOBAL_SCALING;
 const qreal KeyboardGraphicsView::KEY_MARKERS_MARGIN = 1 * KeyboardGraphicsView::GLOBAL_SCALING;
 const qreal KeyboardGraphicsView::TOTAL_HEIGHT = KeyboardGraphicsView::KEY_HEIGHT + KeyboardGraphicsView::KEY_SPACING_TO_MARKERS;
 const qreal KeyboardGraphicsView::KEY_BLACK_TO_WHITE_RATIO = 0.6;
@@ -92,6 +95,7 @@ KeyboardGraphicsView::KeyboardGraphicsView(QWidget *parent)
     setStyleSheet("QGraphicsView { border: none; background: transparent; }");
     QObject::connect(Theme::Notifier::instance(), SIGNAL(changed()), this, SLOT(applyTheme()));
     setToolTip(tr("Click a key to select it. Click the selected key again to lock it, so that only this key is recorded.\n"
+                  "Bars: recording quality of each key (red poor, amber fair, green good). Aim for a similar quality on all keys.\n"
                   "Dots: green when the key is recorded. In the Tune step blue is not measured yet, amber is measured but off, green is in tune."));
 
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
@@ -388,6 +392,24 @@ void KeyboardGraphicsView::updateColorMarker(int8_t key0) {
     }
 
     mMarkerPixmapItems[key0]->setPixmap(getPixmapForKeyRecordingState(markerState(key0)));
+    updateQualityBar(key0);
+}
+
+void KeyboardGraphicsView::updateQualityBar(int8_t key0) {
+    if (key0 < 0 || key0 >= static_cast<int>(mQualityItems.size()) || !mQualityItems[key0]) {return;}
+    const Key &key = mKeyboard->at(key0);
+    const qreal quality = key.isRecorded() ? qBound<qreal>(0, key.getRecognitionQuality(), 1) : 0;
+
+    // The bar grows from the bottom: red for a poor, amber for a fair and
+    // green for a good recording.
+    QColor color = Theme::bad();
+    if (quality > 0.66) {color = Theme::good();}
+    else if (quality > 0.33) {color = Theme::warn();}
+    const qreal width = KEY_WIDTH - 4 * GLOBAL_SCALING;
+    const qreal height = QUALITY_BAR_HEIGHT * quality;
+    mQualityItems[key0]->setRect(key0 * KEY_WIDTH + 2 * GLOBAL_SCALING, QUALITY_BAR_HEIGHT - height, width, height);
+    mQualityItems[key0]->setBrush(color);
+    mQualityItems[key0]->setVisible(quality > 0);
 }
 
 int KeyboardGraphicsView::markerState(int8_t key0) const {
@@ -486,6 +508,7 @@ void KeyboardGraphicsView::changeTotalNumberOfKeys(int keys, int keyA) {
 
     mKeysGraphicsItems.resize(keys);
     mMarkerPixmapItems.resize(keys);
+    mQualityItems.assign(keys, nullptr);
 
     // big gradient as shadow
     QLinearGradient shadowGradient(0, 0, 0, KEY_HEIGHT);
@@ -510,12 +533,20 @@ void KeyboardGraphicsView::changeTotalNumberOfKeys(int keys, int keyA) {
 
         // marker pixmaps
         QGraphicsPixmapItem *pixmapItem = mScene.addPixmap(getPixmapForKeyRecordingState(markerState(i)));
-        pixmapItem->setPos(i * KEY_WIDTH + KEY_MARKERS_MARGIN, 0);
+        pixmapItem->setPos(i * KEY_WIDTH + KEY_MARKERS_MARGIN, QUALITY_BAR_HEIGHT + 3 * GLOBAL_SCALING);
         // 64 is the size of the picture
         pixmapItem->setScale(KEY_WIDTH / 64.0);
         // smooth transformation, nicer, non pixled borders
         pixmapItem->setTransformationMode(Qt::SmoothTransformation);
         mMarkerPixmapItems[i] = pixmapItem;
+
+        // recording quality of this key: a faint track with a bar in it
+        QGraphicsRectItem *track = mScene.addRect(i * KEY_WIDTH + 2 * GLOBAL_SCALING, 0, KEY_WIDTH - 4 * GLOBAL_SCALING,
+                                                  QUALITY_BAR_HEIGHT, Qt::NoPen, QBrush(Theme::raised()));
+        track->setAcceptedMouseButtons(Qt::NoButton);
+        mQualityItems[i] = mScene.addRect(QRectF(), Qt::NoPen);
+        mQualityItems[i]->setAcceptedMouseButtons(Qt::NoButton);
+        updateQualityBar(i);
 
         // just paint A's, looks nicer. Remove clear lines, to paint all names
         QColor keyColor = getKeyColor(keyColorType, false, STATE_NORMAL, false);
@@ -573,6 +604,13 @@ void KeyboardGraphicsView::fitAllInView() {
 }
 
 int KeyboardGraphicsView::getKeyAtPosition(const QPoint &pos) {
+    // a click on the quality bar or the marker of a key means that key
+    const QPointF scenePos(mapToScene(pos));
+    if (scenePos.y() < KEY_SPACING_TO_MARKERS) {
+        const int key = static_cast<int>(std::floor(scenePos.x() / KEY_WIDTH));
+        return (key >= 0 && key < static_cast<int>(mKeysGraphicsItems.size())) ? key : -1;
+    }
+
     QGraphicsRectItem *selectedItem(nullptr);
 
     QList<QGraphicsItem *> itemList(items(pos));

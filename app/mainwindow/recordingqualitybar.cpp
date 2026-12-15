@@ -149,28 +149,32 @@ void RecordingQualityBar::paintEvent(QPaintEvent *) {
     const qreal centre = height() / 2.0;
     const qreal barHeight = bfm.capHeight();        // the bar is as high as the digits
     const QString number = measured ? QString::number(qRound(v * 100)) : QString("-");
+    // The number stands in a box wide enough for "100", so the bar beside it
+    // keeps its place and its width whatever the number is.
+    const int boxWidth = bfm.horizontalAdvance("100");
     const int numberWidth = bfm.horizontalAdvance(number);
     const qreal baseline = centre + barHeight / 2.0;
     painter.setFont(big);
     painter.setPen(measured ? Theme::text() : Theme::textMuted());
-    painter.drawText(QPointF(0, baseline), number);
+    painter.drawText(QPointF(boxWidth - numberWidth, baseline), number);
 
-    qreal x = numberWidth + 2;
+    QFont unit(font());
+    unit.setPixelSize(17);
+    unit.setWeight(QFont::DemiBold);
+    qreal x = boxWidth + 2;
     if (measured) {
-        QFont unit(font());
-        unit.setPixelSize(17);
-        unit.setWeight(QFont::DemiBold);
         painter.setFont(unit);
         painter.setPen(Theme::textMuted());
         painter.drawText(QPointF(x, baseline), "%");
-        x += QFontMetrics(unit).horizontalAdvance("%");
     }
-    x += 14;
+    x += QFontMetrics(unit).horizontalAdvance("%") + 14;
 
     // thin steps, growing stronger towards the right
-    const int segments = 30;
+    // 30 steps where there is room, fewer in a narrow card
     const qreal gap = 2;
-    const qreal segmentWidth = (width() - x - gap * (segments - 1)) / segments;
+    const qreal available = width() - x;
+    const int segments = qBound(6, static_cast<int>((available + gap) / (2.5 + gap)), 30);
+    const qreal segmentWidth = (available - gap * (segments - 1)) / segments;
     if (segmentWidth < 1) {return;}
     const int lit = qRound(segments * v);
     painter.setPen(Qt::NoPen);
@@ -178,7 +182,7 @@ void RecordingQualityBar::paintEvent(QPaintEvent *) {
         QColor color = Theme::raised();
         if (i < lit) {
             color = Theme::good();
-            color.setAlphaF(qMin(1.0, 0.3 + 0.7 * i / 24.0));
+            color.setAlphaF(qMin(1.0, 0.3 + 0.7 * i / (segments * 0.8)));
         }
         painter.setBrush(color);
         painter.drawRoundedRect(QRectF(x + i * (segmentWidth + gap), centre - barHeight / 2.0, segmentWidth, barHeight), 2, 2);
