@@ -70,6 +70,16 @@ void GraphicsKeyItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *o
     painter->setBrush(brush());
     painter->drawPath(mKeyShapes[mKeyColor]);
 
+    if (mOutline.isValid()) {
+        // a line inside the edge: half of a wide line, clipped to the key
+        painter->save();
+        painter->setClipPath(mKeyShapes[mKeyColor]);
+        painter->setBrush(Qt::NoBrush);
+        painter->setPen(QPen(mOutline, 2.6, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+        painter->drawPath(mKeyShapes[mKeyColor]);
+        painter->restore();
+    }
+
     // draw text
     painter->rotate(-90);
     const qreal textFieldWidth = rect().height() * 0.94;

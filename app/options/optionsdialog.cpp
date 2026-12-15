@@ -85,7 +85,12 @@ OptionsDialog::OptionsDialog(MainWindow *mainWindow)
     onCurrentSelectionChanged(startupId);
     QObject::connect(group, SIGNAL(buttonClicked(int)), this, SLOT(onCurrentSelectionChanged(int)));
 
+#ifdef Q_OS_DESKTOP
+    // a dialog of its own size, not one that covers the main window
+    resize(QSize(780, 560).boundedTo(mMainWindow->centralWidget()->size()));
+#else
     resize(mMainWindow->centralWidget()->size());
+#endif
     SHOW_DIALOG(this);
 }
 

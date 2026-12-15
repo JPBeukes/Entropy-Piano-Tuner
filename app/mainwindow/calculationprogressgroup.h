@@ -71,7 +71,15 @@ private slots:
     void onStartCalculation();
     void onCancelCalculation();
     void onResetCalculation();
+public slots:
+    /// \brief Start the calculation or cancel a running one.
     void startCancelPressed();
+
+public:
+    /// \brief Is a calculation running at the moment?
+    bool isCalculating() const {return mCalculationInProgress;}
+
+private slots:
     void showAlgorithmInfo();
 
 private:

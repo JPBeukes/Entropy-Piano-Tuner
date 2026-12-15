@@ -31,6 +31,7 @@
 #include "core/messages/messagelistener.h"
 
 class AutoScaledToKeyboardGraphicsView;
+class QVariantAnimation;
 
 ///////////////////////////////////////////////////////////////////////////////
 /// \brief Viewer for the keyboard.
@@ -56,6 +57,7 @@ public:
     static const qreal PEN_MEDIUM_LINE;                         ///< Medium pen line width
     static const qreal KEY_WIDTH;                               ///< Width of a single key
     static const qreal KEY_HEIGHT;                              ///< Height of a single key
+    static const qreal QUALITY_BAR_HEIGHT;                      ///< Height of the bars showing the recording quality
     static const qreal KEY_SPACING_TO_MARKERS;                  ///< Space between keys and markers
     static const qreal KEY_MARKERS_MARGIN;                      ///< Margin of a single marker
     static const qreal TOTAL_HEIGHT;                            ///< Total height of the view
@@ -63,11 +65,11 @@ public:
     static const qreal KEY_WHITE_KEY_SIZE;                      ///< Size of a white key (a bit bigger than KEY_WIDTH)
 
     // color constants
-    static const QColor KEY_PRELIMINARY_COLOR;                  ///< Color of the preliminary key
-    static const QColor KEY_SELECTED_RECORDED_COLOR;            ///< Color of the selected key if it is recorded
-    static const QColor KEY_SELECTED_UNRECORDED_COLOR;          ///< Color of the selected key if it is not recorded
+    static QColor keyPreliminaryColor();                             ///< Color of the preliminary key
+    static QColor keySelectedRecordedColor();                    ///< Color of the selected key if it is recorded
+    static QColor keySelectedUnrecordedColor();                  ///< Color of the selected key if it is not recorded
     static const qreal KEY_FORCED_FACTOR;                       ///< Color scaling if the key is forced
-    static const QColor KEY_PRELIMINARY_AND_SELECTED_COLOR;     ///< Color if the preliminary key equates the selected key
+    static QColor keyPreliminaryAndSelectedColor();          ///< Color if the preliminary key equates the selected key
 
     static const int NO_KEY = -1;                               ///< No key selection constant
 
@@ -266,7 +268,13 @@ private:
     /// \return The QPixmap that is connected to the recording state
     ///
     ///////////////////////////////////////////////////////////////////////////////
-    QPixmap getPixmapForKeyRecordingState(bool recorded);
+    QPixmap getPixmapForKeyRecordingState(int state);
+
+    /// \brief Set the height and colour of the quality bar of a key.
+    void updateQualityBar(int8_t key0);
+
+    /// \brief State of a key for its marker: 0 nothing yet, 1 recorded (blue), 2 done (green), 3 measured but off (amber), 4 locked (red R).
+    int markerState(int8_t key0) const;
 
     ///////////////////////////////////////////////////////////////////////////////
     /// \brief Function to get the key color.
@@ -320,7 +328,7 @@ signals:
     ///////////////////////////////////////////////////////////////////////////////
     void selectionChanged(int8_t key);
 
-private slots:
+public slots:
     ///////////////////////////////////////////////////////////////////////////////
     /// \brief Slot that will select the next key.
     ///
@@ -339,6 +347,37 @@ private slots:
     ///////////////////////////////////////////////////////////////////////////////
     void deselectKey(bool notifyListeners = true);
 
+    ///////////////////////////////////////////////////////////////////////////////
+    /// \brief Show that a recording of a key was just captured or replaced.
+    /// \param key : Index of the key
+    ///
+    /// Rings spread from the dot of the key for a few seconds.
+    ///////////////////////////////////////////////////////////////////////////////
+    void showCapture(int key);
+
+    /// \brief Rebuild the keyboard in the current colours of the theme.
+    void applyTheme();
+
+    /// \brief Select the lowest key.
+    void selectFirst();
+
+    /// \brief Select the highest key.
+    void selectLast();
+
+    /// \brief Select the next key above the selection that is not recorded yet.
+    void selectNextUnrecorded();
+
+    /// \brief Select the next key below the selection that is not recorded yet.
+    void selectPreviousUnrecorded();
+
+    ///////////////////////////////////////////////////////////////////////////////
+    /// \brief Lock or unlock the selected key.
+    ///
+    /// A locked (forced) key is recorded no matter which key the recognizer
+    /// detects. This is the same as clicking the selected key again.
+    ///////////////////////////////////////////////////////////////////////////////
+    void toggleForceSelected();
+
 private:
     int mResizeBlocked = 0;
     /// Pointer to the keyboard that is displayed.
@@ -349,6 +388,30 @@ private:
 
     /// List of all marker items.
     std::vector<QGraphicsPixmapItem *> mMarkerPixmapItems;
+
+    /// Rings that are spreading from the dots of keys just captured
+    QList<QGraphicsEllipseItem*> mCaptureRings;
+
+    /// \brief Remove all capture rings at once (before the scene is rebuilt).
+    void clearCaptureRings();
+
+    /// \brief The brush of the selected key: brass for focus, a soft red when locked.
+    QBrush selectionBrush(bool locked) const;
+
+    /// \brief The soft red of a locked white or black key.
+    QColor lockFill(bool blackKey) const;
+
+    /// \brief Show or hide the red line along the edge of a locked key.
+    void showLockOutline(int8_t key0, bool locked);
+
+    /// \brief Let the R of the locked key pulse (it stops by itself once unlocked).
+    void startLockPulse();
+
+    /// Animation of the R of the locked key
+    QVariantAnimation *mLockPulse = nullptr;
+
+    /// Filled part of the bar above each key that shows its recording quality
+    std::vector<QGraphicsRectItem *> mQualityItems;
 
     /// List of all key items.
     std::vector<QGraphicsRectItem *> mKeysGraphicsItems;
@@ -373,6 +436,12 @@ private:
 
     /// The keynumber of A of the given mKeyboard.
     int mKeyNumberOfA;
+
+    /// Concert pitch of the piano, needed to tell whether a key is in tune
+    double mConcertPitch = 440;
+
+    /// The current step, the markers tell how far each key is in it
+    OperationMode mOperationMode = MODE_IDLE;
 
     /// List of other graphic views that are scaled along this keyboard view.
     QList<AutoScaledToKeyboardGraphicsView*> mAutoScaledGraphicsViews;

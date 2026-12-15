@@ -24,7 +24,7 @@
 TuningIndicatorGroupBox::TuningIndicatorGroupBox(QWidget *parent) :
     DisplaySizeDependingGroupBox(parent, new QHBoxLayout, toFlag(MODE_TUNING))
 {
-    setTitle(tr("Tuning"));
+    setTitle(tr("Tuning indicator"));
     setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Minimum);
 
     QHBoxLayout *mainLayout = qobject_cast<QHBoxLayout*>(mMainWidgetContainer->layout());

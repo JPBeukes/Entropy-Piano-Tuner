@@ -51,7 +51,15 @@ public:
     ///////////////////////////////////////////////////////////////////////////////
     virtual ~VolumeControlLevel();
 
+    /// Positions of the 'off' and 'on' thresholds as fractions in [0,1].
+    void setThresholds(double stopLevel, double onLevel);
+
+    virtual QSize sizeHint() const override;
+    virtual QSize minimumSizeHint() const override;
+
 protected:
+    void paintEvent(QPaintEvent *event) override;
+
     ///////////////////////////////////////////////////////////////////////////////
     /// \brief Function that is called when the level has changed.
     /// \param value : The new value in [0, 1]
@@ -80,6 +88,8 @@ private:
     /// It will be displayed by updateValue() and set by levelChanged(float).
     ///////////////////////////////////////////////////////////////////////////////
     double mValueBuffer;
+    double mStopLevel = 0.1;        ///< Threshold where the recorder stops
+    double mOnLevel = 0.5;          ///< Threshold where the recorder starts
 };
 
 #endif // VOLUMECONTROLLEVEL_H

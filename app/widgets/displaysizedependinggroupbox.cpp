@@ -30,12 +30,19 @@ DisplaySizeDependingGroupBox::DisplaySizeDependingGroupBox(QWidget *parent, QLay
 
     if (DisplaySizeDefines::getSingleton()->getMainGroupBoxDisplayStyle() == MGBDS_NORMAL) {
         // on normal displays draw a group box around the data
+        // the title stands above the card, not inside it
         QVBoxLayout *dummyLayout = new QVBoxLayout;
         this->setLayout(dummyLayout);
         dummyLayout->setMargin(0);
-        mGroupBox = new QGroupBox;
-        dummyLayout->addWidget(mGroupBox);
+        dummyLayout->setSpacing(6);
+        mTitleLabel = new QLabel;
+        mTitleLabel->setObjectName("cardTitle");
+        dummyLayout->addWidget(mTitleLabel);
+        mGroupBox = new QFrame;
+        mGroupBox->setObjectName("card");
+        dummyLayout->addWidget(mGroupBox, 1);
         mMainWidgetContainer = mGroupBox;
+        mainLayout->setContentsMargins(14, 10, 14, 10);
     } else {
         mainLayout->setMargin(0);
     }
@@ -44,8 +51,8 @@ DisplaySizeDependingGroupBox::DisplaySizeDependingGroupBox(QWidget *parent, QLay
 }
 
 void DisplaySizeDependingGroupBox::setTitle(QString title) {
-    if (mGroupBox) {
-        mGroupBox->setTitle(title);
+    if (mTitleLabel) {
+        mTitleLabel->setText(title);
     }
 }
 

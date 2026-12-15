@@ -23,6 +23,8 @@
 #include <QMainWindow>
 #include <QUrl>
 #include <QToolButton>
+#include <QAbstractButton>
+#include <QLabel>
 #include <memory>
 
 #include <QtMidi/qmidiautoconnector.h>
@@ -43,6 +45,12 @@
 #include "progressdisplay.h"
 
 class KeyboardGraphicsView;
+class WorkflowStepButton;
+class QStackedWidget;
+class QVBoxLayout;
+class QTextBrowser;
+class HeaderBar;
+class PageFrame;
 
 namespace Ui {
 class MainWindow;
@@ -111,6 +119,9 @@ protected:
     ///////////////////////////////////////////////////////////////////////////////
     void closeEvent ( QCloseEvent * event ) override;
 
+    /// \brief Follows the system when it switches between light and dark.
+    void changeEvent(QEvent *event) override;
+
     ///////////////////////////////////////////////////////////////////////////////
     /// \brief Message handling.
     /// \param m : The Message
@@ -153,6 +164,45 @@ private:
     ///
     ///////////////////////////////////////////////////////////////////////////////
     void updateVolumeBar();
+
+    ///////////////////////////////////////////////////////////////////////////////
+    /// \brief Create all actions, the menus and the keyboard shortcuts.
+    ///
+    /// Every shortcut belongs to an action of a menu. The shortcuts dialog and
+    /// the tool tips read them from there.
+    ///////////////////////////////////////////////////////////////////////////////
+    void createActionsAndMenus();
+
+    /// \brief Create the head of the window: workflow steps and main tools.
+    void createHeader();
+
+    ///////////////////////////////////////////////////////////////////////////////
+    /// \brief Count recorded, calculated and tuned keys and show the result.
+    ///
+    /// Updates the lines below the workflow steps, the status bar and the guide.
+    ///////////////////////////////////////////////////////////////////////////////
+    void updateProgress();
+
+    /// \brief Update the sentence that tells the user what to do next.
+    void updateGuide();
+
+    ///////////////////////////////////////////////////////////////////////////////
+    /// \brief What to do in a step, as rich text for the popover of its tab.
+    /// \param mode : The mode of the step
+    ///////////////////////////////////////////////////////////////////////////////
+    QString guideText(OperationMode mode) const;
+
+    /// \brief Is the microphone muted?
+    bool micMuted() const;
+
+    /// \brief Update the captions and legends above the two graphs.
+    void updateGraphCaptions();
+
+    /// \brief Update the word below the recorder symbol.
+    void updateRecorderStatus();
+
+    /// \brief Add the shortcut of an action to its tool tip.
+    static void finishAction(QAction *action, const QString &description = QString());
 private:
     /// Set to true if a close event was accepted
     bool mClosing = false;
@@ -186,8 +236,91 @@ private:
 
     QToolBar *mFileToolBar = nullptr;
 
-    /// Tool buttons for all modes.
-    QToolButton *mModeToolButtons[OperationMode::MODE_COUNT];
+    /// Buttons of the workflow steps, one for each mode.
+    /// The tabs of the three steps (no entry for the idle mode).
+    QAbstractButton *mModeToolButtons[OperationMode::MODE_COUNT];
+
+    /// The tabs of the three steps (no entry for the idle mode)
+    WorkflowStepButton *mStepButtons[OperationMode::MODE_COUNT];
+
+    /// The step shown while the core is still in its idle mode
+    OperationMode mLastWorkMode = MODE_RECORDING;
+
+    /// Set while the program itself selects a step, which should not ask to save
+    bool mSuppressSavePrompt = false;
+
+    /// \brief The step that comes next for the piano as it is: record, calculate or tune.
+    OperationMode suggestedStep() const;
+
+    /// \brief Pause and show the step that comes next for a piano that was just loaded.
+    void openAtSuggestedStep();
+
+    ///////////////////////////////////////////////////////////////////////////////
+    /// \brief Switch to a mode and show it in the head of the window.
+    /// \param mode : The new mode
+    ///////////////////////////////////////////////////////////////////////////////
+    void selectMode(OperationMode mode);
+
+    /// \brief Check the button of the current mode and uncheck all others.
+    void syncModeButtons();
+
+    /// Menu actions of the modes, kept in step with the buttons.
+    QAction *mModeActions[OperationMode::MODE_COUNT];
+
+    /// Actions shared between menus, head of the window and shortcuts
+    QAction *mActionOpen = nullptr;
+    QAction *mActionSave = nullptr;
+    QAction *mActionEditPianoDataSheet = nullptr;
+    QAction *mActionGraphs = nullptr;
+    QAction *mActionOptions = nullptr;
+    QAction *mActionShortcuts = nullptr;
+    QAction *mActionTutorial = nullptr;
+    QAction *mActionShare = nullptr;
+    QAction *mActionTheme = nullptr;
+    QAction *mActionPlayKey = nullptr;
+
+    /// The microphone was muted by a playback and is to be unmuted after it
+    bool mMicMutedForPlayback = false;
+    int mPlaybackCount = 0;
+    int mPlayingKey = -1;           ///< key that sounds right now, or -1
+    int mLastSelectedKey = -1;      ///< to tell a new key from a lock of the same key
+
+    /// \brief Play the recording of a key (rebuilt from its spectrum), muting the microphone meanwhile.
+    void playKey(int key, bool explain);
+    HeaderBar *mHeaderBar = nullptr;
+
+    /// Pages below the head of the window: the tuner and the tutorial
+    QStackedWidget *mPages = nullptr;
+    QVBoxLayout *mWorkLayout = nullptr;
+    QWidget *mTutorialPage = nullptr;
+    WorkflowStepButton *mTutorialTab = nullptr;
+    PageFrame *mPageFrame = nullptr;
+
+    /// Explanations shown when the mouse rests on the titles of the graphs
+    QString mTuningCurveInfo;
+    QString mSpectrumInfo;
+
+    /// What the status bar says about the state of the current step
+    QString mGuideNotice;
+    QString mShownNotice;
+    QAction *mThemeActions[3] = {nullptr, nullptr, nullptr};
+    QMenu *mMenuFile = nullptr;
+    QMenu *mMenuHelp = nullptr;
+
+    /// Permanent labels in the status bar
+    QLabel *mStatusPitchLabel = nullptr;
+
+    /// State of the recorder as shown to the user
+    enum RecorderState {RS_WAITING, RS_RECORDING, RS_ANALYSING};
+    RecorderState mRecorderState = RS_WAITING;
+
+    /// Progress of the three steps
+    int mNumberOfKeys = 0;
+    int mRecordedKeys = 0;
+    int mComputedKeys = 0;
+    int mKeysInTune = 0;
+    bool mCalculationRunning = false;
+    int mInvalidRecordings = 0;
 
     /// Instance of the midi auto connector
     QMidiAutoConnector *mMidiAutoConnector = nullptr;
@@ -282,6 +415,12 @@ public slots:
     ///////////////////////////////////////////////////////////////////////////////
     void onTutorial();
 
+    /// \brief Slot to show the tutorial as a page of the main window, or the tuner again.
+    void onShowTutorial(bool show);
+
+    /// \brief Slot of the Escape key: leave the tutorial or deselect the key.
+    void onEscape();
+
     ///////////////////////////////////////////////////////////////////////////////
     /// \brief Slot to open the manual.
     ///
@@ -305,6 +444,21 @@ public slots:
     ///
     ///////////////////////////////////////////////////////////////////////////////
     void onModeIdle(bool);
+
+    ///////////////////////////////////////////////////////////////////////////////
+    /// \brief Slot called when the microphone is muted or unmuted.
+    ///
+    ///////////////////////////////////////////////////////////////////////////////
+    void onMicMuted(bool muted);
+
+    ///////////////////////////////////////////////////////////////////////////////
+    /// \brief Slot to turn the play mode on or off.
+    ///
+    /// While on, every key that is selected is played from its recording,
+    /// rebuilt by the synthesizer from the stored spectrum. The microphone is
+    /// muted meanwhile.
+    ///////////////////////////////////////////////////////////////////////////////
+    void onPlayModeToggled(bool on);
 
     ///////////////////////////////////////////////////////////////////////////////
     /// \brief Slot to switch to recording mode.
@@ -350,6 +504,27 @@ public slots:
 
     /// \brief Slot to open the export dialog
     void onExport();
+
+    /// \brief Slot to switch to the next theme (system, light, dark)
+    void onCycleTheme();
+
+    /// \brief Slot called when the colours of the theme changed
+    void onThemeChanged();
+
+    /// \brief Slot to show the overview of all keyboard shortcuts
+    void onShortcuts();
+
+
+    ///////////////////////////////////////////////////////////////////////////////
+    /// \brief Slot of the Return key.
+    ///
+    /// Starts or stops the calculation in the calculation mode and locks or
+    /// unlocks the selected key in all other modes.
+    ///////////////////////////////////////////////////////////////////////////////
+    void onConfirm();
+
+    /// \brief Slot to start or stop the calculation, switching to its mode first.
+    void onToggleCalculation();
 
 
 private slots:

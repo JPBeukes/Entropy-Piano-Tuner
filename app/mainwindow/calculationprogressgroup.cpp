@@ -42,6 +42,7 @@
 #include "dialogs/algorithmdialog/algorithmdialog.h"
 #include "implementations/settingsforqt.h"
 #include "displaysize.h"
+#include "theme.h"
 
 //-----------------------------------------------------------------------------
 //                              Constructor
@@ -113,6 +114,9 @@ CalculationProgressGroup::CalculationProgressGroup(Core *core, QWidget *parent)
     progressLayout->addWidget(mCalculationProgressBar = new MinSizeProgressBar);
     mCalculationProgressBar->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     progressLayout->addWidget(mStartCancelButton = new MinSizePushButton);
+    mStartCancelButton->setDefault(true);
+    mStartCancelButton->setFocusPolicy(Qt::NoFocus);
+    mStartCancelButton->setToolTip(tr("Start or stop the calculation (Return)"));
 
     // Add the push button
     QPushButton *showAlgorithmInfo = new MinSizePushButton(tr("Info"));
@@ -126,6 +130,11 @@ CalculationProgressGroup::CalculationProgressGroup(Core *core, QWidget *parent)
 
     // show algorithm information in the title
     updateTitle();
+
+    // the icon is drawn in the colours of the theme
+    QObject::connect(Theme::Notifier::instance(), &Theme::Notifier::changed, this, [this]() {
+        mStartCancelButton->setIcon(Theme::icon(mCalculationInProgress ? Theme::ICON_STOP : Theme::ICON_PLAY));
+    });
 
     // connect the start/cancel button with the cancel slot
     QObject::connect(mStartCancelButton, SIGNAL(clicked()), this, SLOT(startCancelPressed()));
@@ -156,6 +165,7 @@ void CalculationProgressGroup::handleMessage(MessagePtr m)
             // we started this calculation
             mStatusLabel->setText(tr("Calculation started"));
             mStartCancelButton->setText(tr("Stop calculation"));
+            mStartCancelButton->setIcon(Theme::icon(Theme::ICON_STOP));
             break;
         case MessageCaluclationProgress::CALCULATION_ENDED:
             if (!mCalculationInProgress) {return;}
@@ -230,7 +240,7 @@ void CalculationProgressGroup::updateTitle()
     if (mGroupBox)
     {
         auto algorithm = CalculationManager::getSingleton().getCurrentAlgorithmInformation();
-        mGroupBox->setTitle(tr("Calculation with: %1").arg(QString::fromStdWString(algorithm->getName())));
+        setTitle(tr("Calculation with: %1").arg(QString::fromStdWString(algorithm->getName())));
     }
 }
 
@@ -266,6 +276,7 @@ void CalculationProgressGroup::onCancelCalculation()
     mStatusLabel->setText(tr("Calculation canceled"));
     mCalculationProgressBar->setValue(0);
     mStartCancelButton->setText(tr("Start calculation"));
+    mStartCancelButton->setIcon(Theme::icon(Theme::ICON_PLAY));
 
     cancelCalculation();
     mCalculationInProgress = false;
@@ -284,17 +295,18 @@ void CalculationProgressGroup::onCancelCalculation()
 
 void CalculationProgressGroup::onResetCalculation()
 {
-    if (DisplaySizeDefines::getSingleton()->isLEq(DS_XSMALL))
+    if (DisplaySizeDefines::getSingleton()->isGEq(DS_XSMALL))   // true on the smallest displays only
     {
         mStatusLabel->setText(QString());  // not enough space for the text
     }
     else
     {
-        mStatusLabel->setText(tr("Press the button to start the calculation"));
+        mStatusLabel->setText(tr("Press the button or the Return key to start the calculation"));
     }
 
     mCalculationProgressBar->setValue(0);
     mStartCancelButton->setText(tr("Start calculation"));
+    mStartCancelButton->setIcon(Theme::icon(Theme::ICON_PLAY));
 
     mCalculationInProgress = false;
 }

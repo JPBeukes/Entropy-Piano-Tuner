@@ -20,24 +20,40 @@
 #ifndef VOLUMECONTROLGROUPBOX_H
 #define VOLUMECONTROLGROUPBOX_H
 
+#include <QAction>
 #include <QHBoxLayout>
 
 #include "prerequisites.h"
 
 #include "widgets/displaysizedependinggroupbox.h"
-
 #include "volumecontrollevel.h"
 
+///////////////////////////////////////////////////////////////////////////////
+/// \brief Card showing the input level and the audio switches.
+///
+/// The three actions (recalibrate, mute microphone, mute speakers) are owned
+/// by this card. The main window adds them to its menu, so the buttons, the
+/// menu and the keyboard shortcuts always agree.
+///////////////////////////////////////////////////////////////////////////////
 class VolumeControlGroupBox : public DisplaySizeDependingGroupBox
 {
     Q_OBJECT
 public:
     VolumeControlGroupBox(QWidget *parent);
 
+    QAction *recalibrateAction() const {return mRecalibrateAction;}
+
+    /// \brief Add a button for a further audio action, beside Recalibrate.
+    void addAudioButton(QAction *action);
+    QAction *muteMicroAction() const {return mMuteMicroAction;}
+    QAction *muteSpeakerAction() const {return mMuteSpeakerAction;}     ///< May be nullptr on tiny displays
+
 private:
     VolumeControlLevel *mVolumeControlLevel = nullptr;
-    QHBoxLayout *mLinesLayout = nullptr;
-    QHBoxLayout *mTextLayout = nullptr;
+    QAction *mRecalibrateAction = nullptr;
+    QAction *mMuteMicroAction = nullptr;
+    QAction *mMuteSpeakerAction = nullptr;
+    QHBoxLayout *mLeftButtonLayout = nullptr;
 
 signals:
     void refreshInputLevels();
@@ -45,6 +61,11 @@ signals:
     void muteSpeakerToggled(bool);
 
 public slots:
+    ///////////////////////////////////////////////////////////////////////////////
+    /// \brief Set the positions of the off and on thresholds.
+    /// \param stopLevel : Level in [0,1] below which a recording ends
+    /// \param onLevel : Level in [0,1] above which a recording starts
+    ///////////////////////////////////////////////////////////////////////////////
     void updateLevels(double stopLevel, double onLevel);
 
 private slots:

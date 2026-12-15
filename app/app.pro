@@ -249,6 +249,8 @@ HEADERS  += \
     dialogs/donotshowagainmessagebox.h \
     dialogs/initializedialog.h \
     dialogs/simplefiledialog.h \
+    dialogs/shortcutsdialog.h \
+    devtools/uisnapshot.h \
     drawers/fourierspectrumgraph.h \
     drawers/stroboscopicviewadapterforqt.h \
     drawers/tuningcurvegraph.h \
@@ -274,6 +276,9 @@ HEADERS  += \
     mainwindow/recordingstatusgraphicsview.h \
     mainwindow/volumecontrolgroupbox.h \
     mainwindow/volumecontrollevel.h \
+    mainwindow/workflowstepbutton.h \
+    mainwindow/headerwidgets.h \
+    widgets/hoverpopover.h \
     options/audio/optionspageaudio.h \
     options/audio/optionspageaudiomidipage.h \
     options/audio/optionspageaudioinputoutputpage.h \
@@ -297,6 +302,7 @@ HEADERS  += \
     prerequisites.h \
     qtconfig.h \
     runguard.h \
+    theme.h \
     tunerapplication.h \
     versioncheck.h \
 
@@ -319,6 +325,8 @@ SOURCES +=  \
     dialogs/donotshowagainmessagebox.cpp \
     dialogs/initializedialog.cpp \
     dialogs/simplefiledialog.cpp \
+    dialogs/shortcutsdialog.cpp \
+    devtools/uisnapshot.cpp \
     drawers/fourierspectrumgraph.cpp \
     drawers/stroboscopicviewadapterforqt.cpp \
     drawers/tuningcurvegraph.cpp \
@@ -344,6 +352,9 @@ SOURCES +=  \
     mainwindow/tuningindicatorgroupbox.cpp \
     mainwindow/volumecontrolgroupbox.cpp \
     mainwindow/volumecontrollevel.cpp \
+    mainwindow/workflowstepbutton.cpp \
+    mainwindow/headerwidgets.cpp \
+    widgets/hoverpopover.cpp \
     options/audio/optionspageaudio.cpp \
     options/audio/optionspageaudiomidipage.cpp \
     options/audio/optionspageaudioinputoutputpage.cpp \
@@ -366,6 +377,7 @@ SOURCES +=  \
     displaysize.cpp \
     main.cpp \
     runguard.cpp \
+    theme.cpp \
     tunerapplication.cpp \
     versioncheck.cpp \
 

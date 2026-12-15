@@ -22,13 +22,15 @@
 //=============================================================================
 
 #include "recordingqualitybar.h"
-#include <QStyleFactory>
+#include <QPainter>
+#include <QPainterPath>
 #include <QStylePainter>
 #include <QStyleOptionFocusRect>
 #include <iostream>
 #include <cmath>
 #include "../core/messages/messagefinalkey.h"
 #include "../core/messages/messagekeyselectionchanged.h"
+#include "theme.h"
 
 //-----------------------------------------------------------------------------
 //                               Constructor
@@ -43,12 +45,9 @@ RecordingQualityBar::RecordingQualityBar(QWidget *parent) :
 
     setRange(0, 10000);
 
-    setStyle(QStyleFactory::create("fusion"));
+    setToolTip(tr("Quality of the recording of the selected key. Aim for a similar quality on all keys."));
 
-    setOrientation(Qt::Vertical);
-    setTextDirection(BottomToTop);
-
-    setSizePolicy(QSizePolicy::Fixed, QSizePolicy::MinimumExpanding);
+    setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
     updateValue(0);
 }
 
@@ -57,16 +56,23 @@ RecordingQualityBar::RecordingQualityBar(QWidget *parent) :
 //                   Functions suggesting the minimal sizes
 //-----------------------------------------------------------------------------
 
+namespace {
+QFont numberFont(const QFont &base) {
+    QFont f(base);
+    f.setPixelSize(36);
+    f.setWeight(QFont::Bold);
+    f.setLetterSpacing(QFont::PercentageSpacing, 97);
+    return f;
+}
+}
+
 QSize RecordingQualityBar::minimumSizeHint() const {
-    QFontMetrics fm(fontMetrics());
-    QRect br(fm.boundingRect(text()));
-    return QSize(QProgressBar::minimumSizeHint().width(), br.width());
+    const QFontMetrics fm(numberFont(font()));
+    return QSize(26 + 7 + fm.horizontalAdvance("100") + 22, fm.height());
 }
 
 QSize RecordingQualityBar::sizeHint() const {
-    QFontMetrics fm(fontMetrics());
-    QRect br(fm.boundingRect(text()));
-    return QSize(QProgressBar::sizeHint().width(), br.width() + 10);
+    return minimumSizeHint();
 }
 
 
@@ -85,20 +91,11 @@ QSize RecordingQualityBar::sizeHint() const {
 ///////////////////////////////////////////////////////////////////////////////
 
 void RecordingQualityBar::updateValue(float v) {
-    if (value() == v * 10000) {
+    if (value() == static_cast<int>(v * 10000)) {
         return;
     }
     setValue(v * 10000);
-    QPalette p = this->palette();
-
-    int red = static_cast<int>(255*std::pow(1-v,0.3));
-    int green = static_cast<int>(255*std::pow(v,0.5));
-    p.setColor(QPalette::Highlight, QColor(red,green,0));
-
-    this->setPalette(p);
-
     update();
-    show();
 }
 
 
@@ -139,20 +136,57 @@ void RecordingQualityBar::handleMessage(MessagePtr m) {
 //                          Paint the quality bar
 //-----------------------------------------------------------------------------
 
-void RecordingQualityBar::paintEvent(QPaintEvent * event) {
-    QProgressBar::paintEvent(event);
-
+void RecordingQualityBar::paintEvent(QPaintEvent *) {
     QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
 
-    const QRect cr(contentsRect());
+    const qreal v = qBound<qreal>(0, static_cast<qreal>(value()) / maximum(), 1);
+    const bool measured = v > 0;
 
-    painter.save();
-    painter.translate(contentsRect().center());
-    if (orientation() == Qt::Vertical) {
-        painter.rotate(-90);
-        painter.drawText(QRect(-cr.height() / 2, -cr.width() / 2, cr.height(), cr.width()), Qt::AlignHCenter | Qt::AlignVCenter, text());
-    } else {
-        painter.drawText(QRect(-cr.width() / 2, -cr.height() / 2, cr.width(), cr.height()), Qt::AlignCenter, text());
+    // the number, as large as the name of the key beside it
+    const QFont big(numberFont(font()));
+    const QFontMetrics bfm(big);
+    const qreal centre = height() / 2.0;
+    const qreal barHeight = bfm.capHeight();        // the bar is as high as the digits
+    const QString number = measured ? QString::number(qRound(v * 100)) : QString("-");
+    // The bar stands on the left and the number follows it closely. The
+    // widget is wide enough for "100 %", so nothing moves when the number changes.
+    const int numberWidth = bfm.horizontalAdvance(number);
+    const qreal baseline = centre + barHeight / 2.0;
+    painter.setFont(big);
+    painter.setPen(measured ? Theme::text() : Theme::textMuted());
+    const qreal barWidth = 26;
+    const qreal numberLeft = barWidth + 7;      // the bar stands on the left of the number
+    painter.drawText(QPointF(numberLeft, baseline), number);
+
+    QFont unit(font());
+    unit.setPixelSize(17);
+    unit.setWeight(QFont::DemiBold);
+    if (measured) {
+        painter.setFont(unit);
+        painter.setPen(Theme::textMuted());
+        painter.drawText(QPointF(numberLeft + numberWidth + 2, baseline), "%");
     }
-    painter.restore();
+    const qreal x = 0;
+
+    // A vertical bar of steps beside the number, filled from the bottom and
+    // growing stronger towards the top. It is as high as the widget.
+    const int segments = 8;
+    const qreal gap = 2;
+    const qreal barTop = 1;
+    const qreal barBottom = height() - 1;
+    const qreal segmentHeight = (barBottom - barTop - gap * (segments - 1)) / segments;
+    if (segmentHeight < 1) {return;}
+    const int lit = qRound(segments * v);
+    painter.setPen(Qt::NoPen);
+    for (int i = 0; i < segments; ++i) {       // i = 0 is the lowest step
+        QColor color = Theme::raised();
+        if (i < lit) {
+            color = Theme::good();
+            color.setAlphaF(qMin(1.0, 0.35 + 0.65 * i / (segments * 0.8)));
+        }
+        painter.setBrush(color);
+        const qreal y = barBottom - (i + 1) * segmentHeight - i * gap;
+        painter.drawRoundedRect(QRectF(x, y, barWidth, segmentHeight), 1.5, 1.5);
+    }
 }

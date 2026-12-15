@@ -23,6 +23,7 @@
 #include <QGraphicsView>
 #include <QGraphicsScene>
 #include <QGraphicsEllipseItem>
+#include <QGraphicsPathItem>
 #include <QGraphicsRectItem>
 #include <QTimer>
 
@@ -59,6 +60,9 @@ public:
     virtual ~RecordingStatusGraphicsView();
 
     virtual QSize minimumSizeHint() const override final {return QSize(20, 20);}
+
+    /// The ring is grey while the tuner is paused.
+    void setPaused(bool paused) {mPaused = paused; applyTheme();}
 
 protected:
     virtual QSize sizeHint() const override final;
@@ -109,6 +113,16 @@ private:
 
     /// Items that are used to draw the pause state.
     std::vector<QGraphicsItem* > mPauseItems;
+
+    /// Ring shown while waiting, coloured by whether the recorder listens
+    QGraphicsEllipseItem *mReadyRing = nullptr;
+    QGraphicsEllipseItem *mRecordDot = nullptr;
+    QGraphicsPathItem *mProgressArc = nullptr;
+    bool mListening = false;
+    bool mPaused = false;
+
+    /// Colour the symbols in the colours of the theme
+    void applyTheme();
 
     /// Items that are used to draw the analysing state.
     std::vector<QGraphicsItem* > mProgressItems;

@@ -84,7 +84,7 @@ DoNotShowAgainMessageBox::DoNotShowAgainMessageBox(Type type, const QString &tex
             setText(tr("Do you want to save your current changes? You can save at any time using the tool button or the action from the menu."));
             break;
         case FORCE_RECORDING_INFORMATION:
-            setText(tr("If the recording of a key fails you can force its recording by clicking the desired key twice. A forced key will be highlighted as a dark red color."));
+            setText(tr("If the recording of a key fails you can lock the key: select it and press Return, or click it twice. The next keystroke is then recorded as this key. A locked key is striped and shows a padlock."));
             break;
         default:
             EPT_EXCEPT(EptException::ERR_NOT_IMPLEMENTED, "DoNotShowAgainMessageBoxTypeNotImplemented");
